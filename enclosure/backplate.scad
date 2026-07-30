@@ -37,17 +37,15 @@ module backplate() {
     }
 
     // panel field reference: shallow alignment ribs marking the 3x3
-    // panel footprints (helps hand-placement with VHB tape)
+    // panel footprints (non-square panels, squareness-compensated gaps)
     rib = 0.8;
-    for (i = [0 : panels_per_side], j = [0 : panels_per_side]) {
-        // vertical ribs
-        if (i <= panels_per_side)
-            translate([back_margin + i * panel_size - rib / 2, back_margin, backplate_thickness])
-                cube([rib, slab_size, 0.6]);
-        // horizontal ribs
-        if (j <= panels_per_side)
-            translate([back_margin, back_margin + j * panel_size - rib / 2, backplate_thickness])
-                cube([slab_size, rib, 0.6]);
+    for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1]) {
+        px = back_margin + i * (panel_w + panel_gap_x);
+        py = back_margin + j * (panel_h + panel_gap_y);
+        translate([px - rib / 2, py, backplate_thickness]) cube([rib, panel_h, 0.6]);
+        translate([px + panel_w - rib / 2, py, backplate_thickness]) cube([rib, panel_h, 0.6]);
+        translate([px, py - rib / 2, backplate_thickness]) cube([panel_w, rib, 0.6]);
+        translate([px, py + panel_h - rib / 2, backplate_thickness]) cube([panel_w, rib, 0.6]);
     }
 
     // TODO [albumdot-ef1.2] after measurements:

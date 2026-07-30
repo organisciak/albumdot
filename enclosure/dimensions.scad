@@ -6,27 +6,46 @@
 // [MEASURE] must be verified before printing anything.
 
 // ---------------------------------------------------------------
-// Panels / LED geometry
+// Panels / LED geometry — MEASURED 2026-07-30 (calipers, consistent
+// across sampled panels)
 // ---------------------------------------------------------------
-led_pitch        = 8.0;    // [MEASURE] mm between LED centers within a panel
+led_pitch        = 8.0;    // mm between LED centers within a panel (nominal; verify Phase 0)
 panel_leds       = 8;      // LEDs per panel side
-panel_size       = 65.0;   // [MEASURE] mm, physical PCB edge length
-panel_thickness  = 1.6;    // [MEASURE] mm, PCB thickness (LEDs add ~1.6 mm on top)
+panel_w          = 65.6;   // mm MEASURED — panels are NOT square
+panel_h          = 66.7;   // mm MEASURED ("slight differences here and there, ~65.5-ish w")
+panel_size       = panel_w;         // legacy alias; prefer panel_w / panel_h
+panel_thickness  = 1.6;    // [MEASURE] mm, PCB thickness (assumed FR4 1.6 — verify!)
 led_height       = 1.6;    // mm, WS2812B package height above PCB
 panels_per_side  = 3;      // 3x3 grid
 matrix_n         = panel_leds * panels_per_side;   // 24
 
-// First LED center offset from PCB edge. On a true 8mm-pitch 65mm board
-// the LED field is 56mm wide, leaving 4.5mm margins ((65-56)/2).
-panel_led_margin = (panel_size - led_pitch * (panel_leds - 1)) / 2;  // [MEASURE]
+// Mounting holes: 6 per panel — 2 columns x 3 rows, ~2.3 mm dia.
+// Caliper spans were measured tip-to-tip (inner edge to inner edge),
+// so center-to-center = span + hole_d. Cross-check: implied edge
+// margins ~6.5-7 mm match the measured "about 7 from sides/top".
+// V1 uses only the 4 corner holes.
+hole_d            = 2.3;                       // MEASURED
+hole_span_inner_x = 47.2;                      // MEASURED across width
+hole_row_inner    = 23.4;                      // MEASURED between adjacent rows
+hole_cc_x         = hole_span_inner_x + hole_d;        // 49.5 center-to-center
+hole_cc_row       = hole_row_inner + hole_d;           // 25.7 adjacent rows
+hole_span_y       = 2 * hole_cc_row;                   // 51.4 corner-row span
+// If the coupon print lands off, the spans may have been center-to-center:
+// then hole_cc_x = 47.2 and hole_cc_row = 23.4. One-line fix here.
 
-// Assembled slab (panels butted edge-to-edge)
-slab_size = panel_size * panels_per_side;          // ~195 mm
+// ---------------------------------------------------------------
+// Squareness compensation: panels are 1.1 mm taller than wide, so
+// horizontal gaps between columns absorb the difference and the
+// final 3x3 assembly comes out square.
+// ---------------------------------------------------------------
+panel_gap_y = 0.6;   // vertical gap between panel rows (small breathing room)
+slab_size   = panels_per_side * panel_h + 2 * panel_gap_y;    // 201.3 square target
+panel_gap_x = (slab_size - panels_per_side * panel_w) / 2;    // ~2.25 derived
 
 // The eggcrate defines visible pixel positions: uniform grid over the slab.
 // Cell pitch is slab/24, slightly larger than led_pitch — each cell still
 // captures its LED, and the inter-panel gap error is absorbed invisibly.
-cell_pitch = slab_size / matrix_n;                 // ~8.125 mm
+cell_pitch = slab_size / matrix_n;                 // ~8.39 mm
 
 // ---------------------------------------------------------------
 // Eggcrate grid

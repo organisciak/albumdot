@@ -1,1 +1,2 @@
 {"id":"int-c12db94ef70a34ae88c12c3195053179","kind":"field_change","created_at":"2026-07-30T16:54:32.219365063Z","actor":"Claude","issue_id":"albumdot-ef1.1","extra":{"field":"status","new_value":"in_progress","old_value":"open"}}
+{"id":"int-071ca4958bda10c47a10f2965fd0da76","kind":"field_change","created_at":"2026-07-30T17:01:54.664023995Z","actor":"Claude","issue_id":"albumdot-ef1.7","extra":{"field":"status","new_value":"in_progress","old_value":"open"}}
