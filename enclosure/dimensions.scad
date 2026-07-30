@@ -35,13 +35,15 @@ grid_depth      = 11.0;   // mm wall depth (10–12 recommended)
 grid_wall       = 0.9;    // mm wall thickness (0.8–1.0; print in black)
 grid_perimeter  = 1.8;    // mm outer perimeter wall thickness
 
-// Quadrant split (2x2 with dovetails) for beds < ~200 mm
-quadrant_split    = true;
+// Quadrant split (2x2 with dovetails) — NOT needed on the Bambu P2S
+// (256 mm bed > ~199 mm grid), kept as an option for warp management
+// or printing on smaller machines.
+quadrant_split    = false;
 dovetail_count    = 3;     // dovetails per mating edge
 dovetail_width    = 8.0;   // mm at the narrow end
 dovetail_flare    = 2.0;   // mm each side of flare (trapezoid)
 dovetail_depth    = 6.0;   // mm
-dovetail_clearance = 0.15; // mm per side; tune to printer [MEASURE via test print]
+dovetail_clearance = 0.2;  // mm per side (house rule: start 0.2, tune via coupon)
 
 // ---------------------------------------------------------------
 // Diffuser (bought opal acrylic; not printed)
@@ -72,7 +74,7 @@ m3_hole         = 3.2;    // mm through-hole for M3 (from back)
 // ---------------------------------------------------------------
 // Printer constraints
 // ---------------------------------------------------------------
-bed_size        = 220;    // [MEASURE] mm — set to actual printer bed
+bed_size        = 256;    // mm — Bambu Lab P2S (256x256x256)
 tol             = 0.2;    // general fit clearance, tune to printer
 
 // Derived overall footprint

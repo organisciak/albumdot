@@ -13,8 +13,9 @@ Parametric OpenSCAD. **All dimensions live in `dimensions.scad`** — everything
 ## Design decisions baked in
 
 - The eggcrate uses **uniform `cell_pitch = slab_size / 24`**, not the LED pitch. The grid defines the visible pixel positions; the slightly-wider inter-panel gaps disappear because each cell still captures its LED (see DESIGN.md §1).
-- Quadrants: SW/NE carry male dovetails, SE/NW sockets, so all four print flat and any two neighbors mate.
-- Print the eggcrate in **black**; `dovetail_clearance` needs a test-coupon print before committing to full quadrants.
+- **Printer: Bambu Lab P2S (256×256×256).** The full grid (~199 mm) and backplate (~207 mm) each print in one piece — `quadrant_split = false` by default. The dovetailed 2×2 quadrant mode remains available for warp management; SW/NE carry male dovetails, SE/NW sockets, so all four print flat and any two neighbors mate. Clearance starts at the house 0.2 mm/side; coupon-test before a full quadrant print.
+- **Thin walls:** grid walls are 0.8–1.0 mm — deliberately below the house 1.2 mm minimum (they're non-structural light baffles). At 0.9 mm that's 2×0.45 mm perimeters with a 0.4 nozzle; if the slicer drops walls, enable *Detect thin wall* (see 3d-print LEARNINGS 2026-07-09).
+- Print the eggcrate in **black**.
 
 ## Workflow
 
