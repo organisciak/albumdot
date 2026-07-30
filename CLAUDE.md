@@ -60,18 +60,20 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-_Add your build and test commands here_
-
 ```bash
-# Example:
-# npm install
-# npm test
+# Firmware (once scaffolded): PlatformIO, env lolin_s3_mini
+cd firmware && pio run
+
+# Enclosure: OpenSCAD, all parts parameterized from enclosure/dimensions.scad
+openscad -o build/eggcrate.stl enclosure/eggcrate.scad
 ```
 
 ## Architecture Overview
 
-_Add a brief overview of your project architecture_
+AlbumDot: a 24×24 WS2812B album-art display (nine 8×8 panels) driven by an ESP32-S3 Mini. Two-core firmware split: Wi-Fi/MQTT/image-derez/audio-FFT on core 0, 60 fps FastLED parallel render on core 1, sharing a double-buffered 24×24 framebuffer and a beat-envelope float. Full design: `docs/DESIGN.md`.
 
 ## Conventions & Patterns
 
-_Add your project-specific conventions here_
+- All enclosure geometry derives from `enclosure/dimensions.scad` — never hard-code a measurement twice; as-built panel measurements land in `hardware/README.md` first.
+- Effects consume only the beat envelope (0–1 float); audio code never touches pixels.
+- Restraint is a spec: effect depth ≤ 0.25, decay ≥ 250 ms in defaults.

@@ -14,12 +14,6 @@ enclosure/build/
 # Node (if web UI tooling appears)
 node_modules/
 
-# Beads local state
-.beads/*.db
-.beads/beads.base.jsonl
-.beads/beads.left.jsonl
-.beads/beads.right.jsonl
-
 # Beads / Dolt files (added by bd init)
 .dolt/
 *.db
