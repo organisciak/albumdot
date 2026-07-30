@@ -1,23 +1,28 @@
-// AlbumDot — panel mounting frame with snap posts
-// Holds a WS2812B 8x8 panel by its mounting holes using split snap
-// posts ("nubs"): squeeze-to-insert mushroom heads that pass through
-// the ~2.3 mm holes and spring out behind the PCB. Preferred over
-// screws — the plastic gives more tolerance.
+// AlbumDot — panel mounting frame: snap posts (v2) or screw bosses
+// Holds a WS2812B 8x8 panel by its ~2.3 mm mounting holes.
 //
-// V1 scope: the frame is *just* a frame. Wire channels, mic bay, and
-// ESP32-S3 Mini bay come next (beads: albumdot-ef1.2); eggcrate +
-// diffuser later still.
+// V1 POST-MORTEM (PLA, 2026-07-30): head Ø3.0 needed 0.35 mm/side of
+// squeeze but the prongs had ~2 mm of effective flex length — way too
+// stiff. Insertion force snapped them at the root (bending across
+// layer lines, the weak direction for upright posts).
 //
-// part = "single"  — one-panel prototype frame (PRINT THIS FIRST:
-//                    it is the fit coupon for hole spacing + nub size)
-//        "grid3"   — full 3x3 frame, squareness-compensated gaps
-//        "nub"     — one lone post on a chip, for quick fit tests
+// V2 changes, all aimed at more compliance and less interference:
+//   - head Ø 3.0 → 2.7  (0.20 mm/side retention — plenty for a PCB)
+//   - shaft Ø 2.15 → 2.05 (easier hole entry)
+//   - slot 0.9 → 1.0     (more squeeze room: 0.50/side available)
+//   - lead-in cone 1.7 → 2.4 mm long (shallower ramp, force builds slowly)
+//   - slot now cuts 1.5 mm INTO the plate below the post, roughly
+//     tripling prong flex length (~2 mm → ~6 mm; bending strain drops
+//     with length², so same deflection at a fraction of the stress)
+//   - print in PETG (tougher layer adhesion than PLA for this)
 //
-// Print notes (P2S): frame flat on bed, posts up. Posts are ~2 mm
-// split cylinders printed upright — inherently the weak orientation
-// (flex crosses layer lines), acceptable here because insertion
-// deflection is tiny and service loads are near zero. If prongs snap,
-// plan B is Ø2 posts + dab of glue, plan C is M2 screws.
+// Plan B is screws: part="single_screw" replaces posts with bosses
+// with Ø1.75 pilots for M2 self-tapping screws.
+//
+// part = "nub"          — ONE post on a chip. PRINT THIS FIRST (~10 min)
+//        "single"       — one-panel frame, snap posts
+//        "single_screw" — one-panel frame, M2 screw bosses
+//        "grid3"        — full 3x3 frame (snap), compensated gaps
 
 include <dimensions.scad>
 
@@ -26,41 +31,47 @@ part = "single";
 $fn = 48;
 
 // --- Frame parameters -------------------------------------------
-plate_t      = 2.4;   // frame plate thickness
-frame_border = 13;    // frame ring width under panel edges (covers hole line)
-corner_r     = 2;     // rounded outer corners
-standoff_h   = 1.2;   // PCB floats this high above frame (solder bump room)
+plate_t      = 2.4;
+frame_border = 13;
+corner_r     = 2;
+standoff_h   = 1.2;   // PCB floats above frame (solder bump room)
 standoff_d   = 6.0;
 
-// --- Snap post ("nub") parameters -------------------------------
-post_d      = 2.15;             // shaft: snug slide in 2.3 hole
-head_d      = 3.0;              // mushroom: 0.35/side retention lip
-head_tip_d  = 1.4;              // cone lead-in tip
-head_h      = 1.7;              // cone height above ledge
-ledge_h     = 0.35;             // straight retention ledge
-slot_w      = 0.9;              // split slot — prongs close ~0.45 each side
-post_extra  = 0.25;             // shaft beyond PCB before ledge
+// --- Snap post (v2) ---------------------------------------------
+post_d      = 2.05;   // shaft through the 2.3 hole
+head_d      = 2.7;    // 0.20/side retention lip
+head_tip_d  = 1.2;    // cone tip
+head_h      = 2.4;    // long, shallow lead-in cone
+ledge_h     = 0.3;
+slot_w      = 1.0;    // prongs ~0.52 thick; 0.50/side squeeze room
+slot_relief = 1.5;    // slot continues into the plate: longer prongs
+post_extra  = 0.25;
+
+// --- Screw bosses (plan B) --------------------------------------
+// M2 self-tapping / thread-forming screws, pilot Ø1.75, engagement
+// through boss + plate (~3.6 mm). M2 x 6 pan head is the target.
+pilot_d     = 1.75;
+boss_d      = 5.0;
 
 // ---------------------------------------------------------------
-module snap_post() {
+module snap_post_solid() {
     shaft_h = panel_thickness + post_extra;
-    difference() {
-        union() {
-            cylinder(h = standoff_h, d = standoff_d);
-            translate([0, 0, standoff_h]) {
-                cylinder(h = shaft_h, d = post_d);
-                translate([0, 0, shaft_h]) {
-                    cylinder(h = ledge_h, d = head_d);
-                    translate([0, 0, ledge_h])
-                        cylinder(h = head_h, d1 = head_d, d2 = head_tip_d);
-                }
-            }
+    cylinder(h = standoff_h, d = standoff_d);
+    translate([0, 0, standoff_h]) {
+        cylinder(h = shaft_h, d = post_d);
+        translate([0, 0, shaft_h]) {
+            cylinder(h = ledge_h, d = head_d);
+            translate([0, 0, ledge_h])
+                cylinder(h = head_h, d1 = head_d, d2 = head_tip_d);
         }
-        // split slot through head + shaft, ending inside the standoff
-        translate([-slot_w / 2, -head_d, standoff_h * 0.35])
-            cube([slot_w, 2 * head_d,
-                  standoff_h + shaft_h + ledge_h + head_h + 1]);
     }
+}
+
+// slot cutter, local coords: z=0 is the plate TOP under this post
+module snap_slot() {
+    total = standoff_h + panel_thickness + post_extra + ledge_h + head_h;
+    translate([-slot_w / 2, -standoff_d, -slot_relief])
+        cube([slot_w, 2 * standoff_d, slot_relief + total + 1]);
 }
 
 module rounded_plate(w, h, t, r) {
@@ -69,41 +80,57 @@ module rounded_plate(w, h, t, r) {
             square([w, h]);
 }
 
-// Positions of the 4 corner holes, panel-centered coordinates
 function corner_holes() = [for (sx = [-1, 1], sy = [-1, 1])
     [sx * hole_cc_x / 2, sy * hole_span_y / 2]];
 
 // --- One-panel frame --------------------------------------------
-module panel_frame(w = panel_w, h = panel_h) {
+// mount = "snap" | "screw"
+module panel_frame(mount = "snap") {
     difference() {
-        rounded_plate(w, h, plate_t, corner_r);
-        // open center (future: wire pass-through)
-        translate([frame_border, frame_border, -1])
-            rounded_plate(w - 2 * frame_border, h - 2 * frame_border,
-                          plate_t + 2, corner_r);
+        union() {
+            // frame ring
+            difference() {
+                rounded_plate(panel_w, panel_h, plate_t, corner_r);
+                translate([frame_border, frame_border, -1])
+                    rounded_plate(panel_w - 2 * frame_border,
+                                  panel_h - 2 * frame_border,
+                                  plate_t + 2, corner_r);
+            }
+            // posts or bosses
+            for (p = corner_holes())
+                translate([panel_w / 2 + p[0], panel_h / 2 + p[1], plate_t])
+                    if (mount == "snap") snap_post_solid();
+                    else cylinder(h = standoff_h, d = boss_d);
+        }
+        for (p = corner_holes())
+            translate([panel_w / 2 + p[0], panel_h / 2 + p[1], plate_t])
+                if (mount == "snap") snap_slot();
+                else translate([0, 0, -plate_t - 1])
+                    cylinder(h = plate_t + standoff_h + 2, d = pilot_d);
     }
-    for (p = corner_holes())
-        translate([w / 2 + p[0], h / 2 + p[1], plate_t])
-            snap_post();
 }
 
-// --- Full 3x3 frame (squareness-compensated) --------------------
-module grid3_frame() {
+// --- Full 3x3 (squareness-compensated) --------------------------
+module grid3_frame(mount = "snap") {
     for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1])
         translate([i * (panel_w + panel_gap_x),
                    j * (panel_h + panel_gap_y), 0])
-            panel_frame();
-    // NOTE: adjacent frames touch only if frame_border spans the gap;
-    // tie-bars between frames land with the wire-channel work.
+            panel_frame(mount);
 }
 
-// --- Lone nub coupon --------------------------------------------
+// --- Lone nub coupon (with the same plate relief) ---------------
 module nub_coupon() {
-    rounded_plate(12, 12, 2, 2);
-    translate([6, 6, 2]) snap_post();
+    difference() {
+        union() {
+            rounded_plate(14, 14, plate_t, 2);
+            translate([7, 7, plate_t]) snap_post_solid();
+        }
+        translate([7, 7, plate_t]) snap_slot();
+    }
 }
 
 // ---------------------------------------------------------------
-if (part == "single")     panel_frame();
-else if (part == "grid3") grid3_frame();
-else if (part == "nub")   nub_coupon();
+if (part == "single")            panel_frame("snap");
+else if (part == "single_screw") panel_frame("screw");
+else if (part == "grid3")        grid3_frame("snap");
+else if (part == "nub")          nub_coupon();
