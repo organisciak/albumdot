@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "albumdot",
+  "project_id": "abe12a70-a02e-437e-977b-3d7d3ff4be65"
+}

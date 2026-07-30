@@ -1,0 +1,27 @@
+# PlatformIO
+.pio/
+.vscode/
+firmware/.pio/
+
+# OS
+.DS_Store
+
+# OpenSCAD / slicer outputs (keep source .scad; STLs are build artifacts unless tagged)
+enclosure/build/
+*.gcode
+*.3mf.bak
+
+# Node (if web UI tooling appears)
+node_modules/
+
+# Beads local state
+.beads/*.db
+.beads/beads.base.jsonl
+.beads/beads.left.jsonl
+.beads/beads.right.jsonl
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
