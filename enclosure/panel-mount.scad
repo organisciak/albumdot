@@ -118,6 +118,39 @@ module grid3_frame(mount = "snap") {
             panel_frame(mount);
 }
 
+// --- Pilot-hole sweep coupon for M2 screws ----------------------
+// Small vertical holes print undersized (~0.2 under, per LEARNINGS),
+// so the modeled 1.75 pilot came out too tight to thread. Sweep
+// modeled sizes; drive a screw into each; the winner is snug but
+// drivable. Tick grooves beside each boss count up from the smallest;
+// the chamfered corner marks the small end.
+pilot_sweep = [1.8, 1.9, 2.0, 2.1];
+
+module pilot_coupon() {
+    n = len(pilot_sweep);
+    pitch = 11;
+    difference() {
+        union() {
+            // strip with a chamfered corner at the small end
+            difference() {
+                cube([n * pitch + 3, 13, plate_t]);
+                translate([-2, -4.2, -1]) rotate([0, 0, 45]) cube([6, 6, plate_t + 2]);
+            }
+            for (i = [0 : n - 1])
+                translate([4.5 + pitch / 2 + i * pitch, 6.5, plate_t])
+                    cylinder(h = standoff_h, d = boss_d);
+        }
+        for (i = [0 : n - 1]) {
+            translate([4.5 + pitch / 2 + i * pitch, 6.5, -1])
+                cylinder(h = plate_t + standoff_h + 2, d = pilot_sweep[i]);
+            // tick grooves: i+1 marks
+            for (t = [0 : i])
+                translate([4.5 + pitch / 2 + i * pitch - 3.3 + t * 1.6, 1, plate_t - 0.5])
+                    cube([0.8, 3, 1]);
+        }
+    }
+}
+
 // --- Lone nub coupon (with the same plate relief) ---------------
 module nub_coupon() {
     difference() {
@@ -134,3 +167,4 @@ if (part == "single")            panel_frame("snap");
 else if (part == "single_screw") panel_frame("screw");
 else if (part == "grid3")        grid3_frame("snap");
 else if (part == "nub")          nub_coupon();
+else if (part == "pilot")        pilot_coupon();
