@@ -27,7 +27,9 @@ matrix_n         = panel_leds * panels_per_side;   // 24
 hole_d            = 2.3;                       // MEASURED
 hole_span_inner_x = 47.2;                      // MEASURED across width
 hole_row_inner    = 23.4;                      // MEASURED between adjacent rows
-hole_cc_x         = hole_span_inner_x + hole_d;        // 49.5 center-to-center
+hole_cc_x         = hole_span_inner_x + hole_d + 0.5;  // 50.0 c-c — PRINT-FIT
+                    // CORRECTED 2026-08-04: v6 frame print showed the
+                    // left-right screw span wanted an extra 0.5
 hole_cc_row       = hole_row_inner + hole_d;           // 25.7 adjacent rows
 hole_span_y       = 2 * hole_cc_row;                   // 51.4 corner-row span
 // If the coupon print lands off, the spans may have been center-to-center:
@@ -41,15 +43,20 @@ hole_span_y       = 2 * hole_cc_row;                   // 51.4 corner-row span
 // 24x24 lattice with slightly rectangular pitch (8.2 x ~8.34).
 // (Earlier squareness-compensation gaps are obsolete.)
 // ---------------------------------------------------------------
-panel_gap_x = 0;
-panel_gap_y = 0;
-slab_w      = panels_per_side * panel_w;    // 196.8
-slab_h      = panels_per_side * panel_h;    // 200.1
+// Print-fit tolerance 2026-08-04: dead-snug was too snug on the v6
+// print. A hair of clearance between boards, small enough to not
+// read visually; the lattice pitch below redistributes it.
+panel_gap_x = 0.25;
+panel_gap_y = 0.15;
+slab_w      = panels_per_side * panel_w + 2 * panel_gap_x;   // 197.3
+slab_h      = panels_per_side * panel_h + 2 * panel_gap_y;   // 200.4
 slab_size   = slab_h;                       // legacy alias (older parts)
 
-cell_pitch_x = panel_w / panel_leds;        // 8.2   — walls at k*pitch land
-cell_pitch_y = panel_h / panel_leds;        // 8.3375  exactly between pixels,
-cell_pitch   = cell_pitch_y;                // legacy  across joints included
+// Pixel-grid pitch = slab / 24: the inter-board tolerance is spread
+// across all 24 cells (max drift vs true LED centers ~0.1 mm — invisible)
+cell_pitch_x = slab_w / matrix_n;           // ~8.221
+cell_pitch_y = slab_h / matrix_n;           // ~8.35
+cell_pitch   = cell_pitch_y;                // legacy
 
 // ---------------------------------------------------------------
 // Eggcrate grid
@@ -108,7 +115,8 @@ mount_standoff_h = 4.0;   // PCB float above plate (wire routing)
 stand_rake   = 12;               // degrees of back-lean
 stand_key_w  = 30;               // notch width in the plate bottom edge
 stand_key_h  = 6;                // notch height
-stand_key_x  = [32.8, 168.5];    // notch centers along the bottom edge
+stand_key_x  = [31.3, 166];      // notch centers along the bottom edge
+                                 // (rechecked vs mirrored pad slots + 50.0 bosses)
 stand_foot_w = 34;               // foot width (straddles the notch)
 
 // ---------------------------------------------------------------

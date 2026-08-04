@@ -163,20 +163,23 @@ module grid3_frame(mount = "screw") {
                     else translate([0, 0, -plate_t - 1])
                         cylinder(h = plate_t + standoff_h + 2, d = pilot_d);
 
-        // pad/connector clearance at each panel's BL and TR corners
+        // pad/connector clearance at each panel's corners.
+        // ORIENTATION FIX 2026-08-04: model top view = FRONT view, so
+        // the back-view photo positions mirror in x. Pads land at the
+        // model's bottom-RIGHT (IN cluster) and top-LEFT (OUT cluster)
+        // — i.e. from the back: bottom-left and top-right, as observed.
         for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1])
             let (o = panel_origin(i, j)) {
-                // bottom-left: V+ / IN / V-
+                // bottom-right (model) = bottom-left from the back: V+/IN/V-
                 let (yb = (j == 0) ? -1 : o[1] - panel_gap_y - pad_reach)
-                    translate([o[0], yb, -1])
+                    translate([o[0] + panel_w - pad_slot_len, yb, -1])
                         cube([pad_slot_len,
                               (o[1] + pad_slot_depth) - yb, plate_t + 2]);
-                // top-right: V- / OUT / V+
+                // top-left (model) = top-right from the back: V-/OUT/V+
                 let (yt = (j == panels_per_side - 1)
                           ? slab_h + 1
                           : o[1] + panel_h + panel_gap_y + pad_reach)
-                    translate([o[0] + panel_w - pad_slot_len,
-                               o[1] + panel_h - pad_slot_depth, -1])
+                    translate([o[0], o[1] + panel_h - pad_slot_depth, -1])
                         cube([pad_slot_len,
                               yt - (o[1] + panel_h - pad_slot_depth),
                               plate_t + 2]);
