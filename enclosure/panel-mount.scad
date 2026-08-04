@@ -186,6 +186,16 @@ module grid3_frame(mount = "screw") {
         for (kx = stand_key_x)
             translate([kx - stand_key_w / 2, -1, -1])
                 cube([stand_key_w, stand_key_h + 1, plate_t + 2]);
+
+        // rear access holes for the diffuser-screen screws (M2 x 12
+        // from the back, through the panels' MIDDLE side holes into
+        // the screen's spacers — see diffuser-screen.scad)
+        for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1],
+             sx = [-1, 1])
+            let (o = panel_origin(i, j))
+                translate([o[0] + panel_w / 2 + sx * hole_cc_x / 2,
+                           o[1] + panel_h / 2, -1])
+                    cylinder(h = plate_t + 2, d = 2.6, $fn = 24);
     }
 }
 
