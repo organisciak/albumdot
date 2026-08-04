@@ -34,8 +34,20 @@ $fn = 48;
 plate_t      = 2.4;
 frame_border = 13;
 corner_r     = 2;
-standoff_h   = 1.2;   // PCB floats above frame (solder bump room)
+standoff_h   = 4.0;   // PCB floats above frame — raised from 1.2 so
+                      // wires (26 AWG data, power runs) route freely
+                      // between panel backs and the plate
 standoff_d   = 6.0;
+
+// --- Pad / connector clearance (V+, V-, IN, OUT clusters) -------
+// The pad groups sit mid-height near the left/right panel edges and
+// their solder joints / connector heads poke backward. Slots through
+// the plate at every vertical panel boundary + notches at the outer
+// edges let them pass and give the OUT->IN jumpers a path.
+pad_slot_h      = 20;    // slot extent along the panel edge (vertical)
+pad_slot_w      = 14;    // spans the boundary, ~7 mm into each ring
+edge_notch_depth = 10;   // outer-edge notches (open to the side)
+pad_slots_tb    = false; // set true if pads also exist top/bottom
 
 // --- Snap post (v2) ---------------------------------------------
 post_d      = 2.05;   // shaft through the 2.3 hole
@@ -150,6 +162,34 @@ module grid3_frame(mount = "screw") {
                     if (mount == "snap") snap_slot();
                     else translate([0, 0, -plate_t - 1])
                         cylinder(h = plate_t + standoff_h + 2, d = pilot_d);
+
+        // pad/connector clearance: left-right (data flows horizontally)
+        for (j = [0 : panels_per_side - 1]) {
+            my = j * (panel_h + panel_gap_y) + panel_h / 2;
+            // slots at the two internal vertical boundaries
+            for (b = [0 : panels_per_side - 2])
+                let (bx = (b + 1) * panel_w + b * panel_gap_x + panel_gap_x / 2)
+                    translate([bx - pad_slot_w / 2, my - pad_slot_h / 2, -1])
+                        cube([pad_slot_w, pad_slot_h, plate_t + 2]);
+            // open notches at the outer left/right edges
+            translate([-1, my - pad_slot_h / 2, -1])
+                cube([edge_notch_depth + 1, pad_slot_h, plate_t + 2]);
+            translate([slab_size - edge_notch_depth, my - pad_slot_h / 2, -1])
+                cube([edge_notch_depth + 1, pad_slot_h, plate_t + 2]);
+        }
+        // optional top-bottom clearance (mirrors the above, rotated)
+        if (pad_slots_tb)
+            for (i = [0 : panels_per_side - 1]) {
+                mx = i * (panel_w + panel_gap_x) + panel_w / 2;
+                for (b = [0 : panels_per_side - 2])
+                    let (by = (b + 1) * panel_h + b * panel_gap_y + panel_gap_y / 2)
+                        translate([mx - pad_slot_h / 2, by - pad_slot_w / 2, -1])
+                            cube([pad_slot_h, pad_slot_w, plate_t + 2]);
+                translate([mx - pad_slot_h / 2, -1, -1])
+                    cube([pad_slot_h, edge_notch_depth + 1, plate_t + 2]);
+                translate([mx - pad_slot_h / 2, slab_size - edge_notch_depth, -1])
+                    cube([pad_slot_h, edge_notch_depth + 1, plate_t + 2]);
+            }
     }
 }
 
