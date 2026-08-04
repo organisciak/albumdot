@@ -31,12 +31,10 @@ part = "single";
 $fn = 48;
 
 // --- Frame parameters -------------------------------------------
-plate_t      = 2.4;
+plate_t      = mount_plate_t;    // from dimensions.scad (stand shares it)
 frame_border = 13;
 corner_r     = 2;
-standoff_h   = 4.0;   // PCB floats above frame — raised from 1.2 so
-                      // wires (26 AWG data, power runs) route freely
-                      // between panel backs and the plate
+standoff_h   = mount_standoff_h; // 4.0 — wires route under the panels
 standoff_d   = 6.0;
 
 // --- Pad / connector clearance (V+, V-, IN, OUT clusters) -------
@@ -183,6 +181,11 @@ module grid3_frame(mount = "screw") {
                               yt - (o[1] + panel_h - pad_slot_depth),
                               plate_t + 2]);
             }
+
+        // stand keying notches on the bottom edge (see stand-foot.scad)
+        for (kx = stand_key_x)
+            translate([kx - stand_key_w / 2, -1, -1])
+                cube([stand_key_w, stand_key_h + 1, plate_t + 2]);
     }
 }
 

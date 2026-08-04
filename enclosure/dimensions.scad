@@ -91,6 +91,23 @@ bezel_lip       = 2.0;    // mm lip overlapping diffuser edge
 m3_hole         = 3.2;    // mm through-hole for M3 (from back)
 
 // ---------------------------------------------------------------
+// Mounting frame plate (shared by panel-mount.scad + stand-foot.scad)
+// ---------------------------------------------------------------
+mount_plate_t    = 2.4;   // frame plate thickness
+mount_standoff_h = 4.0;   // PCB float above plate (wire routing)
+
+// ---------------------------------------------------------------
+// Stand system: two wedge feet keyed into notches on the frame's
+// bottom edge. Key positions chosen to clear pad notches, bosses,
+// and windows on the bottom band.
+// ---------------------------------------------------------------
+stand_rake   = 12;               // degrees of back-lean
+stand_key_w  = 30;               // notch width in the plate bottom edge
+stand_key_h  = 6;                // notch height
+stand_key_x  = [32.8, 168.5];    // notch centers along the bottom edge
+stand_foot_w = 34;               // foot width (straddles the notch)
+
+// ---------------------------------------------------------------
 // Printer constraints
 // ---------------------------------------------------------------
 bed_size        = 256;    // mm — Bambu Lab P2S (256x256x256)
