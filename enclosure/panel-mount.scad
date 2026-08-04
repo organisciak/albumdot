@@ -50,7 +50,8 @@ post_extra  = 0.25;
 // --- Screw bosses (plan B) --------------------------------------
 // M2 self-tapping / thread-forming screws, pilot Ø1.75, engagement
 // through boss + plate (~3.6 mm). M2 x 6 pan head is the target.
-pilot_d     = 1.75;
+pilot_d     = 1.9;    // COUPON-VALIDATED 2026-08-01: sweep winner (#2 of
+                      // 1.8/1.9/2.0/2.1) for M2 machine screws in PETG
 boss_d      = 5.0;
 
 // ---------------------------------------------------------------
@@ -110,12 +111,46 @@ module panel_frame(mount = "snap") {
     }
 }
 
-// --- Full 3x3 (squareness-compensated) --------------------------
-module grid3_frame(mount = "snap") {
-    for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1])
-        translate([i * (panel_w + panel_gap_x),
-                   j * (panel_h + panel_gap_y), 0])
-            panel_frame(mount);
+// --- Full 3x3 (squareness-compensated), ONE unified plate -------
+// 201.3 x 201.3 — prints in one piece on the P2S. Nine window
+// cutouts leave a continuous lattice; 36 bosses (4 corner holes per
+// panel). Chamfered SW corner = orientation reference for assembly.
+function panel_origin(i, j) = [i * (panel_w + panel_gap_x),
+                               j * (panel_h + panel_gap_y)];
+
+module grid3_frame(mount = "screw") {
+    difference() {
+        union() {
+            // continuous plate minus the 9 windows
+            difference() {
+                rounded_plate(slab_size, slab_size, plate_t, corner_r);
+                // orientation chamfer at SW corner
+                translate([-6, -6, -1]) rotate([0, 0, 45])
+                    cube([9, 9, plate_t + 2]);
+                for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1])
+                    let (o = panel_origin(i, j))
+                        translate([o[0] + frame_border, o[1] + frame_border, -1])
+                            rounded_plate(panel_w - 2 * frame_border,
+                                          panel_h - 2 * frame_border,
+                                          plate_t + 2, corner_r);
+            }
+            for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1],
+                 p = corner_holes())
+                let (o = panel_origin(i, j))
+                    translate([o[0] + panel_w / 2 + p[0],
+                               o[1] + panel_h / 2 + p[1], plate_t])
+                        if (mount == "snap") snap_post_solid();
+                        else cylinder(h = standoff_h, d = boss_d);
+        }
+        for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1],
+             p = corner_holes())
+            let (o = panel_origin(i, j))
+                translate([o[0] + panel_w / 2 + p[0],
+                           o[1] + panel_h / 2 + p[1], plate_t])
+                    if (mount == "snap") snap_slot();
+                    else translate([0, 0, -plate_t - 1])
+                        cylinder(h = plate_t + standoff_h + 2, d = pilot_d);
+    }
 }
 
 // --- Pilot-hole sweep coupon for M2 screws ----------------------
@@ -165,6 +200,6 @@ module nub_coupon() {
 // ---------------------------------------------------------------
 if (part == "single")            panel_frame("snap");
 else if (part == "single_screw") panel_frame("screw");
-else if (part == "grid3")        grid3_frame("snap");
+else if (part == "grid3")        grid3_frame("screw");
 else if (part == "nub")          nub_coupon();
 else if (part == "pilot")        pilot_coupon();
