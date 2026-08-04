@@ -40,14 +40,16 @@ standoff_h   = 4.0;   // PCB floats above frame — raised from 1.2 so
 standoff_d   = 6.0;
 
 // --- Pad / connector clearance (V+, V-, IN, OUT clusters) -------
-// The pad groups sit mid-height near the left/right panel edges and
-// their solder joints / connector heads poke backward. Slots through
-// the plate at every vertical panel boundary + notches at the outer
-// edges let them pass and give the OUT->IN jumpers a path.
-pad_slot_h      = 20;    // slot extent along the panel edge (vertical)
-pad_slot_w      = 14;    // spans the boundary, ~7 mm into each ring
-edge_notch_depth = 10;   // outer-edge notches (open to the side)
-pad_slots_tb    = false; // set true if pads also exist top/bottom
+// CONFIRMED FROM PANEL PHOTO (WS2812B-64 back): V+/IN/V- at the
+// BOTTOM-LEFT corner, V-/OUT/V+ at the TOP-RIGHT corner, pads on
+// the edge itself spanning ~1.5-14 mm from the corner. Slots hug
+// those corners. Depth into the panel is capped at 4.5 mm because
+// the mounting boss (and the neighbor panel's boss across a row
+// boundary, at the SAME x range) sits just 5.15 mm from the edge.
+pad_slot_len   = 16;     // along the bottom/top edge, from the corner
+pad_slot_depth = 4.5;    // into the panel footprint (pads reach ~5)
+pad_reach      = 3;      // across the row gap into the neighbor ring
+                         // (wires drop through to the back here)
 
 // --- Snap post (v2) ---------------------------------------------
 post_d      = 2.05;   // shaft through the 2.3 hole
@@ -163,32 +165,23 @@ module grid3_frame(mount = "screw") {
                     else translate([0, 0, -plate_t - 1])
                         cylinder(h = plate_t + standoff_h + 2, d = pilot_d);
 
-        // pad/connector clearance: left-right (data flows horizontally)
-        for (j = [0 : panels_per_side - 1]) {
-            my = j * (panel_h + panel_gap_y) + panel_h / 2;
-            // slots at the two internal vertical boundaries
-            for (b = [0 : panels_per_side - 2])
-                let (bx = (b + 1) * panel_w + b * panel_gap_x + panel_gap_x / 2)
-                    translate([bx - pad_slot_w / 2, my - pad_slot_h / 2, -1])
-                        cube([pad_slot_w, pad_slot_h, plate_t + 2]);
-            // open notches at the outer left/right edges
-            translate([-1, my - pad_slot_h / 2, -1])
-                cube([edge_notch_depth + 1, pad_slot_h, plate_t + 2]);
-            translate([slab_size - edge_notch_depth, my - pad_slot_h / 2, -1])
-                cube([edge_notch_depth + 1, pad_slot_h, plate_t + 2]);
-        }
-        // optional top-bottom clearance (mirrors the above, rotated)
-        if (pad_slots_tb)
-            for (i = [0 : panels_per_side - 1]) {
-                mx = i * (panel_w + panel_gap_x) + panel_w / 2;
-                for (b = [0 : panels_per_side - 2])
-                    let (by = (b + 1) * panel_h + b * panel_gap_y + panel_gap_y / 2)
-                        translate([mx - pad_slot_h / 2, by - pad_slot_w / 2, -1])
-                            cube([pad_slot_h, pad_slot_w, plate_t + 2]);
-                translate([mx - pad_slot_h / 2, -1, -1])
-                    cube([pad_slot_h, edge_notch_depth + 1, plate_t + 2]);
-                translate([mx - pad_slot_h / 2, slab_size - edge_notch_depth, -1])
-                    cube([pad_slot_h, edge_notch_depth + 1, plate_t + 2]);
+        // pad/connector clearance at each panel's BL and TR corners
+        for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1])
+            let (o = panel_origin(i, j)) {
+                // bottom-left: V+ / IN / V-
+                let (yb = (j == 0) ? -1 : o[1] - panel_gap_y - pad_reach)
+                    translate([o[0], yb, -1])
+                        cube([pad_slot_len,
+                              (o[1] + pad_slot_depth) - yb, plate_t + 2]);
+                // top-right: V- / OUT / V+
+                let (yt = (j == panels_per_side - 1)
+                          ? slab_size + 1
+                          : o[1] + panel_h + panel_gap_y + pad_reach)
+                    translate([o[0] + panel_w - pad_slot_len,
+                               o[1] + panel_h - pad_slot_depth, -1])
+                        cube([pad_slot_len,
+                              yt - (o[1] + panel_h - pad_slot_depth),
+                              plate_t + 2]);
             }
     }
 }
