@@ -34,18 +34,22 @@ hole_span_y       = 2 * hole_cc_row;                   // 51.4 corner-row span
 // then hole_cc_x = 47.2 and hole_cc_row = 23.4. One-line fix here.
 
 // ---------------------------------------------------------------
-// Squareness compensation: panels are 1.1 mm taller than wide, so
-// horizontal gaps between columns absorb the difference and the
-// final 3x3 assembly comes out square.
+// Panel tiling — MEASURED 2026-08-04: pixel spacing is UNIFORM when
+// boards butt snug (same span across a board joint as within a
+// board). That is only possible if pitch = board_size / 8, so the
+// boards mount with ZERO gaps and the pixel grid is one continuous
+// 24x24 lattice with slightly rectangular pitch (8.2 x ~8.34).
+// (Earlier squareness-compensation gaps are obsolete.)
 // ---------------------------------------------------------------
-panel_gap_y = 0.6;   // vertical gap between panel rows (small breathing room)
-slab_size   = panels_per_side * panel_h + 2 * panel_gap_y;    // 201.3 square target
-panel_gap_x = (slab_size - panels_per_side * panel_w) / 2;    // ~2.25 derived
+panel_gap_x = 0;
+panel_gap_y = 0;
+slab_w      = panels_per_side * panel_w;    // 196.8
+slab_h      = panels_per_side * panel_h;    // 200.1
+slab_size   = slab_h;                       // legacy alias (older parts)
 
-// The eggcrate defines visible pixel positions: uniform grid over the slab.
-// Cell pitch is slab/24, slightly larger than led_pitch — each cell still
-// captures its LED, and the inter-panel gap error is absorbed invisibly.
-cell_pitch = slab_size / matrix_n;                 // ~8.39 mm
+cell_pitch_x = panel_w / panel_leds;        // 8.2   — walls at k*pitch land
+cell_pitch_y = panel_h / panel_leds;        // 8.3375  exactly between pixels,
+cell_pitch   = cell_pitch_y;                // legacy  across joints included
 
 // ---------------------------------------------------------------
 // Eggcrate grid

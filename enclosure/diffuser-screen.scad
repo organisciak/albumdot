@@ -37,8 +37,9 @@ skirt_wall  = 1.8;
 skirt_clear = 0.6;    // slop around the assembled slab
 skirt_drop  = spacer_h + panel_thickness + 2;  // wraps past the board edges
 
-outer = slab_size + 2 * (skirt_clear + skirt_wall);
-off   = skirt_clear + skirt_wall;   // face origin offset vs slab origin
+outer_x = slab_w + 2 * (skirt_clear + skirt_wall);
+outer_y = slab_h + 2 * (skirt_clear + skirt_wall);
+off     = skirt_clear + skirt_wall;   // face origin offset vs slab origin
 
 // middle-hole positions (slab coords)
 function mid_holes() = [for (i = [0 : panels_per_side - 1],
@@ -51,35 +52,30 @@ module screen() {
     difference() {
         union() {
             // face (full outer footprint, skirt hangs from its rim)
-            cube([outer, outer, face_t]);
+            cube([outer_x, outer_y, face_t]);
             // perimeter skirt
             difference() {
-                cube([outer, outer, face_t + skirt_drop]);
+                cube([outer_x, outer_y, face_t + skirt_drop]);
                 translate([skirt_wall, skirt_wall, -1])
-                    cube([outer - 2 * skirt_wall, outer - 2 * skirt_wall,
+                    cube([outer_x - 2 * skirt_wall, outer_y - 2 * skirt_wall,
                           face_t + skirt_drop + 2]);
             }
             // spacers (stand on the PCBs at the middle holes)
             for (p = mid_holes())
                 translate([off + p[0], off + p[1], 0])
                     cylinder(h = face_t + spacer_h, d = spacer_d);
-            // V2: per-pixel separators, per-panel 8mm pitch
-            if (separators)
-                for (i = [0 : panels_per_side - 1], j = [0 : panels_per_side - 1]) {
-                    ox = off + i * (panel_w + panel_gap_x);
-                    oy = off + j * (panel_h + panel_gap_y);
-                    mx = (panel_w - led_pitch * panel_leds) / 2;  // 0.8
-                    my = (panel_h - led_pitch * panel_leds) / 2;  // 1.35
-                    sep_h = spacer_h - sep_clear;                 // 2.0 deep
-                    for (k = [0 : panel_leds])
-                        translate([ox + mx + k * led_pitch - sep_wall / 2,
-                                   oy + my, face_t])
-                            cube([sep_wall, led_pitch * panel_leds, sep_h]);
-                    for (k = [0 : panel_leds])
-                        translate([ox + mx, oy + my + k * led_pitch - sep_wall / 2,
-                                   face_t])
-                            cube([led_pitch * panel_leds, sep_wall, sep_h]);
-                }
+            // V2: ONE continuous 24x24 separator lattice. Boards butt
+            // snug, so pitch = board/8 and walls at k*pitch fall
+            // exactly midway between pixels — across joints too.
+            if (separators) {
+                sep_h = spacer_h - sep_clear;    // 2.0 deep
+                for (k = [0 : matrix_n])
+                    translate([off + k * cell_pitch_x - sep_wall / 2, off, face_t])
+                        cube([sep_wall, slab_h, sep_h]);
+                for (k = [0 : matrix_n])
+                    translate([off, off + k * cell_pitch_y - sep_wall / 2, face_t])
+                        cube([slab_w, sep_wall, sep_h]);
+            }
         }
         // blind pilot holes into the spacers (never pierce the face)
         for (p = mid_holes())

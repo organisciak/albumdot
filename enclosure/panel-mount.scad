@@ -135,7 +135,7 @@ module grid3_frame(mount = "screw") {
         union() {
             // continuous plate minus the 9 windows
             difference() {
-                rounded_plate(slab_size, slab_size, plate_t, corner_r);
+                rounded_plate(slab_w, slab_h, plate_t, corner_r);
                 // orientation chamfer at SW corner
                 translate([-6, -6, -1]) rotate([0, 0, 45])
                     cube([9, 9, plate_t + 2]);
@@ -173,7 +173,7 @@ module grid3_frame(mount = "screw") {
                               (o[1] + pad_slot_depth) - yb, plate_t + 2]);
                 // top-right: V- / OUT / V+
                 let (yt = (j == panels_per_side - 1)
-                          ? slab_size + 1
+                          ? slab_h + 1
                           : o[1] + panel_h + panel_gap_y + pad_reach)
                     translate([o[0] + panel_w - pad_slot_len,
                                o[1] + panel_h - pad_slot_depth, -1])

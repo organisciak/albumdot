@@ -8,6 +8,7 @@ As-built measurements, wiring diagrams, and the parts list live here as the buil
 |---|---|---|
 | Panel board size | **65.6 × 66.7 mm** | ✅ measured 2026-07-30; NOT square, consistent across panels (~65.5-ish w, "slight differences here and there") |
 | Mounting holes | **6 per panel: 2 cols × 3 rows, Ø ~2.3 mm** | ✅ measured; V1 mount uses 4 corners only |
+| Pixel pitch | **8.2 x 8.34 mm (= board/8)** | ✅ pixel spacing uniform across snug-butted boards (2026-08-04) — boards mount with ZERO gaps |
 | Hole spacing (width) | **47.2 mm** caliper span (inner-inner assumed → 49.5 c-c) | implied ~7 mm edge margins match measured "7.2, maybe 7.5" |
 | Hole row spacing (height) | **23.4 mm** caliper span (→ 25.7 c-c, corner span 51.4) | measured ~7 ("6.95") top/bottom margin corroborates |
 | Board thickness | ? mm | assumed 1.6 (FR4) — **measure**, sets snap-post shaft length |
