@@ -154,7 +154,61 @@ module fitcheck() {
         }
 }
 
+// --- Wave foot: squiggle ribbon, japandi ribbed ------------------
+// Side profile is a chained-circle squiggle (r = ribbon half-
+// thickness). Printed ON ITS SIDE (as modeled: profile in XY,
+// width extruded in Z), so the ribs are just alternating slices
+// with a small outward offset — corrugation with zero overhangs,
+// same construction as the MakerWorld "Wave" stand.
+// Functional contract preserved from the plain foot:
+//   - channel floor top at ~7.1, key block mates the frame notches
+//   - back support contact follows the 12-degree lean line
+//   - front lip tops out below the LED field
+wave_r     = 3.5;    // ribbon half-thickness (7 mm ribbon)
+rib_pitch  = 2.0;    // one rib every 2 mm of width
+rib_amp    = 0.3;    // outward offset on alternating slices
+wave_pts = [
+    [-13.5, 7.7],   // lip tip (top 11.5 — below LED line)
+    [-12.5, 4.2],   // lip curl
+    [ -8.0, 3.6],   // front ground
+    [  4.0, 3.6],   // ground run under the channel floor
+    [  8.0, 6.0],   // rise behind display
+    [ 10.6, 26.0],  // back-support contact on the lean line
+    [ 15.0, 32.5],  // peak curl
+    [ 22.0, 20.0],  // descend
+    [ 27.5, 3.6],   // back ground
+    [ 33.0, 8.0]    // tail curl (the squiggle flourish)
+];
+
+module wave_profile() {
+    for (i = [0 : len(wave_pts) - 2])
+        hull() {
+            translate(wave_pts[i])     circle(r = wave_r, $fn = 48);
+            translate(wave_pts[i + 1]) circle(r = wave_r, $fn = 48);
+        }
+}
+
+module wave_foot() {
+    n = ceil(stand_foot_w / rib_pitch);
+    difference() {
+        union() {
+            for (k = [0 : n - 1])
+                translate([0, 0, k * rib_pitch])
+                    linear_extrude(rib_pitch + 0.01)
+                        offset(r = (k % 2 == 0) ? rib_amp : 0)
+                            wave_profile();
+            // key block on the channel floor: mates the 30 mm notch
+            // in the frame's bottom edge (lateral lock)
+            translate([0.4, 6.7, (stand_foot_w - (stand_key_w - 0.4)) / 2])
+                cube([3.8, stand_key_h - 0.4 + 0.4, stand_key_w - 0.4]);
+        }
+        // flatten the ground contacts (no tangent-line footing)
+        translate([-30, -10, -1]) cube([90, 10.55, stand_foot_w + 2]);
+    }
+}
+
 if (part == "foot") stand_foot();
+else if (part == "wave") wave_foot();
 else if (part == "foot_box") foot_with_box();
 else if (part == "box_lid") box_lid();
 else if (part == "fitcheck") fitcheck();
