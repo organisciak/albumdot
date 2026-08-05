@@ -27,9 +27,11 @@ matrix_n         = panel_leds * panels_per_side;   // 24
 hole_d            = 2.3;                       // MEASURED
 hole_span_inner_x = 47.2;                      // MEASURED across width
 hole_row_inner    = 23.4;                      // MEASURED between adjacent rows
-hole_cc_x         = hole_span_inner_x + hole_d + 0.5;  // 50.0 c-c — PRINT-FIT
-                    // CORRECTED 2026-08-04: v6 frame print showed the
-                    // left-right screw span wanted an extra 0.5
+hole_cc_x         = hole_span_inner_x + hole_d + 0.1;  // 49.6 c-c — PRINT-FIT
+                    // v6 print: 49.5 was "a teensy bit off"; v7's +0.5
+                    // overshot badly (third of the hole visible past the
+                    // boss). +0.1 is the confirmed correction (2026-08-05).
+                    // Gaps 0.25/0.15 validated on the v7 print: snug-perfect.
 hole_cc_row       = hole_row_inner + hole_d;           // 25.7 adjacent rows
 hole_span_y       = 2 * hole_cc_row;                   // 51.4 corner-row span
 // If the coupon print lands off, the spans may have been center-to-center:
