@@ -62,8 +62,10 @@ post_extra  = 0.25;
 // --- Screw bosses (plan B) --------------------------------------
 // M2 self-tapping / thread-forming screws, pilot Ø1.75, engagement
 // through boss + plate (~3.6 mm). M2 x 6 pan head is the target.
-pilot_d     = 1.9;    // COUPON-VALIDATED 2026-08-01: sweep winner (#2 of
-                      // 1.8/1.9/2.0/2.1) for M2 machine screws in PETG
+pilot_d     = 2.0;    // Coupon sweep #3. History: 1.9 (#2) was right in
+                      // PETG; regular PLA at faster print speed shrinks
+                      // holes more, and #3 (2.0) also bit well in the
+                      // coupon — 2.0 works across both (2026-08-05).
 boss_d      = 5.0;
 
 // ---------------------------------------------------------------

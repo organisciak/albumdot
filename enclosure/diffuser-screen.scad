@@ -85,7 +85,7 @@ module screen() {
     }
 }
 
-// same coupon-validated pilot as the frame bosses
-function pilot_d_screen() = 1.9;
+// same coupon-validated pilot as the frame bosses (see panel-mount.scad)
+function pilot_d_screen() = 2.0;
 
 if (part == "screen") screen();
