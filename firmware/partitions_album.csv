@@ -1,0 +1,24 @@
+# AlbumDot partition table — 4 MB flash (Lolin S3 Mini, ESP32-S3FH4R2).
+#
+# 1.75 MB OTA app slots and a 512 KB LittleFS.
+#
+# The split is deliberately app-heavy. The art pipeline alone builds to ~1.26
+# MB, and the audio (FFT, beat detection) and MQTT/Home Assistant milestones
+# are still to come; a 1.5 MB slot left only 20% headroom for both. The
+# filesystem needs to hold the web UI (~25 KB) and one cached original —
+# kMaxUploadBytes caps that at 256 KB — so 512 KB is comfortable.
+#
+# The cached original is what lets a change of derez algorithm re-process the
+# artwork without a re-upload (docs/DESIGN.md section 5).
+#
+# Changing these offsets requires a USB flash, not an OTA: OTA writes into an
+# app slot and cannot redraw the map it is running under. The NVS offset is
+# unchanged, so saved settings and WiFi credentials survive.
+#
+# Name,     Type, SubType,  Offset,    Size
+nvs,        data, nvs,      0x9000,    0x5000
+otadata,    data, ota,      0xe000,    0x2000
+app0,       app,  ota_0,    0x10000,   0x1B0000
+app1,       app,  ota_1,    0x1C0000,  0x1B0000
+littlefs,   data, spiffs,   0x370000,  0x80000
+coredump,   data, coredump, 0x3F0000,  0x10000
