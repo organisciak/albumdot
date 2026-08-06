@@ -2,16 +2,26 @@
 
 #include <Arduino.h>
 
-// NeoPixelBus 2.8.4's LCD-peripheral method calls gpio_hal_iomux_func_sel(),
-// an IDF-internal helper that ESP-IDF 5.4 removed. The call sits inside a
-// template but the name does not depend on the template parameter, so it must
-// resolve when the header is *parsed* — even though this firmware only ever
-// instantiates the RMT methods and never the LCD one.
+// NeoPixelBus 2.8.4 against ESP-IDF 5.4 (arduino-esp32 3.x) has two traps,
+// both encountered the hard way on this board:
 //
-// PIN_FUNC_SELECT is the macro that replaced it: same two arguments, same
-// effect. Mapping one onto the other lets the header parse and would remain
-// correct if the LCD path were ever instantiated. Revisit when NeoPixelBus
-// publishes a release that targets IDF 5.4.
+// 1. Its classic RMT methods use the LEGACY rmt driver (rmt_driver_install).
+//    IDF 5 installs a static-constructor tripwire that calls abort() when the
+//    legacy and new (driver_ng) RMT drivers are both linked into one image —
+//    and the Arduino core links driver_ng. Result: a boot loop that never
+//    reaches setup(). So the RMT methods are unusable here, full stop.
+//
+// 2. The LCD-peripheral method used instead calls gpio_hal_iomux_func_sel(),
+//    an IDF-internal helper that 5.4 removed. The name is non-dependent
+//    inside a template, so it must resolve at parse time. PIN_FUNC_SELECT is
+//    the macro that replaced it — same arguments, same effect — shimmed
+//    below before the library header is included.
+//
+// The silver lining: the LCD_CAM peripheral is the *better* driver for this
+// project — it clocks up to 8 lanes simultaneously via DMA (docs/DESIGN.md
+// section 1 wanted exactly this), pins stay runtime constructor arguments,
+// and the RMT peripheral stays free. Revisit both points when NeoPixelBus
+// ships an IDF 5.4-targeted release.
 #include <soc/io_mux_reg.h>
 #ifndef gpio_hal_iomux_func_sel
 #define gpio_hal_iomux_func_sel(reg, func) PIN_FUNC_SELECT(reg, func)
@@ -21,64 +31,23 @@
 
 namespace album {
 
-#ifndef ALBUM_RMT_TX_CHANNELS
-#define ALBUM_RMT_TX_CHANNELS 2
-#endif
-
 namespace {
 
-// One bus per RMT channel. The channel is part of the type, so each gets its
-// own concrete class behind a common interface — the alternative is a switch
-// on channel number at every call site.
-struct BusBase {
-  virtual ~BusBase() {}
-  virtual void begin() = 0;
-  virtual void setRaw(uint16_t i, const uint8_t rgb[3]) = 0;
-  virtual void show() = 0;
-  virtual bool canShow() const = 0;
-};
-
-template <typename Method>
-struct Bus : BusBase {
-  NeoPixelBus<NeoRgbFeature, Method> bus;
-  Bus(uint16_t count, uint8_t pin) : bus(count, pin) {}
-  void begin() override { bus.Begin(); }
-  void setRaw(uint16_t i, const uint8_t rgb[3]) override {
-    // NeoRgbFeature writes these three bytes to the wire in this order, so
-    // the caller's permutation survives untouched.
-    bus.SetPixelColor(i, RgbColor(rgb[0], rgb[1], rgb[2]));
-  }
-  void show() override { bus.Show(); }
-  bool canShow() const override {
-    return const_cast<NeoPixelBus<NeoRgbFeature, Method>&>(bus).CanShow();
-  }
-};
-
-BusBase* makeBus(int channel, uint16_t count, uint8_t pin) {
-  switch (channel) {
-    case 0:
-      return new (std::nothrow) Bus<NeoEsp32Rmt0Ws2812xMethod>(count, pin);
-    case 1:
-      return new (std::nothrow) Bus<NeoEsp32Rmt1Ws2812xMethod>(count, pin);
-#if ALBUM_RMT_TX_CHANNELS >= 3
-    case 2:
-      return new (std::nothrow) Bus<NeoEsp32Rmt2Ws2812xMethod>(count, pin);
-#endif
-    default:
-      return nullptr;
-  }
-}
+// One lane of the shared LCD peripheral per chain. All instances mux onto
+// the same DMA engine; a frame is clocked out when every registered lane has
+// had Show() called — which LedOutput::show() does back-to-back.
+using LcdBus = NeoPixelBus<NeoRgbFeature, NeoEsp32LcdX8Ws2812xMethod>;
 
 }  // namespace
 
 struct LedOutput::Chain {
-  BusBase* bus = nullptr;
+  LcdBus* bus = nullptr;
   uint16_t start = 0;   // first global LED index this chain owns
   uint16_t length = 0;
   ~Chain() { delete bus; }
 };
 
-int LedOutput::maxParallelOutputs() { return ALBUM_RMT_TX_CHANNELS; }
+int LedOutput::maxParallelOutputs() { return 8; }  // LCD X8 lanes
 
 LedOutput::~LedOutput() { end(); }
 
@@ -107,26 +76,18 @@ bool LedOutput::begin(const PanelMap& panels, const XYMap& map) {
       log_w("output %d has no pin; %u LEDs will not be driven", o, len);
       continue;
     }
-    if (o >= ALBUM_RMT_TX_CHANNELS) {
-      // Refuse rather than silently serialise. A user who wants this can
-      // still have it by rewiring into fewer, longer chains — which is
-      // faster than sharing a channel anyway.
-      log_e("output %d exceeds this chip's %d RMT TX channels; not started", o,
-            ALBUM_RMT_TX_CHANNELS);
-      continue;
-    }
 
     Chain* c = new (std::nothrow) Chain();
     if (!c) return false;
     c->start = map.outputStart(o);
     c->length = len;
-    c->bus = makeBus(o, len, static_cast<uint8_t>(pin));
+    c->bus = new (std::nothrow) LcdBus(len, static_cast<uint8_t>(pin));
     if (!c->bus) {
       delete c;
       log_e("output %d: bus allocation failed (%u LEDs)", o, len);
       return false;
     }
-    c->bus->begin();
+    c->bus->Begin();
     chains_[o] = c;
     made++;
     log_i("output %d: GPIO %d, %u LEDs, global [%u, %u)", o, pin, len, c->start,
@@ -145,17 +106,22 @@ void LedOutput::show(const uint8_t* wire, int ledCount) {
     for (uint16_t i = 0; i < c->length; i++) {
       const int global = c->start + i;
       if (global >= ledCount) break;
-      c->bus->setRaw(i, wire + static_cast<size_t>(global) * 3);
+      const uint8_t* p = wire + static_cast<size_t>(global) * 3;
+      // NeoRgbFeature writes these three bytes to the lane in this order, so
+      // the renderer's colour-order permutation survives untouched.
+      c->bus->SetPixelColor(i, RgbColor(p[0], p[1], p[2]));
     }
   }
+  // The mux latches the frame once every registered lane has shown; calling
+  // them back-to-back keeps the lanes in one DMA transaction.
   for (int o = 0; o < kMaxOutputs; o++) {
-    if (chains_[o]) chains_[o]->bus->show();
+    if (chains_[o]) chains_[o]->bus->Show();
   }
 }
 
 bool LedOutput::ready() const {
   for (int o = 0; o < kMaxOutputs; o++) {
-    if (chains_[o] && !chains_[o]->bus->canShow()) return false;
+    if (chains_[o] && !chains_[o]->bus->CanShow()) return false;
   }
   return true;
 }

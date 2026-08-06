@@ -5,7 +5,12 @@
 #include "album_geometry.h"
 #include "album_settings.h"
 
-// Physical LED output: up to three WS2812B chains on runtime-chosen pins.
+// Physical LED output: up to three WS2812B chains on runtime-chosen pins,
+// driven by the S3's LCD_CAM peripheral (NeoPixelBus LcdX8 method) — all
+// lanes clock out simultaneously via DMA. Why not RMT: see the comment block
+// in led_output.cpp; the short version is that NeoPixelBus's RMT methods use
+// the legacy driver and IDF 5 aborts at boot when legacy and new RMT drivers
+// are linked together.
 //
 // WHY NEOPIXELBUS AND NOT FASTLED
 //
@@ -22,15 +27,6 @@
 // constant. Instead the bus is told "write these three bytes in this order"
 // and the permutation is applied in software from Settings::colorOrder, so a
 // strip that comes up with red and green swapped is fixed from the web UI.
-//
-// RMT CHANNELS ARE NOT PINS
-//
-// The GPIO matrix routes an RMT signal to almost any pin, so pin choice is
-// nearly free. The number of chains that can clock *simultaneously* is not:
-// ESP32-C3 has 2 TX-capable RMT channels, S3 has 4. Configuring more outputs
-// than channels does not error — the driver shares a channel and serialises,
-// which costs frame time and buys no parallelism. ALBUM_RMT_TX_CHANNELS caps
-// what this class will instantiate.
 
 namespace album {
 
