@@ -5,8 +5,13 @@ As-built measurements, wiring diagrams, and the parts list live here as the buil
 > ⚠️ **Power input must be polarity-protected before the 5 V supply is
 > connected again.** A reverse-polarity incident on 2026-08-05 destroyed an
 > ESP32-S3 Mini in seconds. See [power-protection.md](power-protection.md)
-> for the required protection (keyed connector + P-FET), and for the
-> procedure to diagnose the LED array without desoldering panels.
+> for the required protection (P-FET ideal-diode, pre-made barrel pigtails,
+> fuse sizing) and for the procedure to diagnose the LED array without
+> desoldering panels.
+>
+> **[power-wiring.md](power-wiring.md)** covers the final build's topology:
+> the ESP32 must be a *tap* off the 5 V rail, never a link in the chain, or
+> all 8 A of LED current flows through its header pins.
 
 ## Measurement checklist
 
