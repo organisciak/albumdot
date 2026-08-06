@@ -89,15 +89,32 @@ finds a chain that breaks partway. See `firmware/README.md`.
 
 Ranked by how well each one survives a tired human at a bench.
 
-### 1. Polarized connector — do this regardless
+### 1. Eliminate the screw terminal — this is where the fault was born
 
-The mistake happens on bare wires and screw terminals. It cannot happen on a
-keyed connector. Use **XT60** (cheap, 60 A rated, unmistakably keyed) between
-the supply and the display, or commit to the barrel jack already in the parts
-list and never break it out to flying leads. This is the single highest-value
-change and it costs about a dollar.
+The actual 2026-08-05 error was **wiring the wrong colour into the wrong
+screw of a screw-terminal barrel jack adapter.** Note carefully what this
+means: a keyed connector downstream is useless against it. The polarity was
+already reversed *before* the connector, and the connector delivered that
+reversal faithfully. Keying protects against plugging a correct assembly in
+backwards; it does nothing about an assembly that was built backwards.
 
-### 2. P-channel MOSFET ideal-diode — the electrical backstop
+The fix for this specific failure mode is to remove the decision:
+
+- **Buy pre-made barrel pigtails** — a barrel plug with wires already
+  attached, colour-coded and polarised at the factory. No screws, no choice,
+  nothing to get wrong. A few dollars for a pack of ten. This is the single
+  highest-value change here.
+- If a screw terminal is unavoidable, **meter the output before every
+  connection.** Barrel jack in one hand, multimeter on the pins, ten seconds.
+  Centre pin should read positive for centre-positive supplies (the near
+  universal convention).
+
+### 2. P-channel MOSFET ideal-diode — the backstop that actually covers this
+
+Worth emphasising given the above: the P-FET sits on the *board* side of the
+barrel jack, so it blocks reversed voltage **no matter how the reversal
+arose** — miswired terminal, wrong supply, backwards plug. It is the only
+item in this list that would have prevented the incident.
 
 A P-FET in the high side conducts when polarity is correct and blocks when it
 is reversed, at a fraction of the loss a Schottky would cost.
@@ -212,10 +229,57 @@ nuisance-blow. Go with 10 A.
 
 ### What to buy
 
-- **Automotive blade fuses (ATO/ATC or Mini)** with an inline holder. Cheap,
-  available everywhere, easy to swap, and designed for exactly this DC
-  current range. This is the right choice here.
+Easiest-first, for a bench where fusing should be routine rather than a
+project:
+
+- **Inline barrel-jack fuse adapters** — a 5.5×2.1 mm male-to-female barrel
+  lead with a fuse holder moulded in the middle. Plugs between the supply
+  and the project, nothing to wire, nothing to get backwards. Sold for LED
+  strip and CCTV work; search "5.5x2.1 inline fuse holder" or "DC inline
+  fuse barrel". **This is the answer for "I want fusing to be effortless."**
+- **Automotive blade fuses (ATO/ATC or Mini)** with an inline holder — two
+  wires, splice into the positive lead. Cheapest, most available, easiest to
+  swap in the dark, and designed for exactly this DC current range. Buy an
+  assortment pack (2–15 A) once and stop thinking about it.
 - **Glass cartridge (5×20 mm)** inline holders also work and are common.
+- **Panel-mount holder** for the finished enclosure, so the fuse is
+  replaceable without opening the case.
+
+### The better answer: a current-limited bench supply
+
+If the real problem is "I need fuses more often", the more useful purchase is
+a **bench power supply with an adjustable current limit** (~$60–100 for a
+decent 30 V / 5 A unit). It changes how bring-up works:
+
+- Set the limit to 100 mA and power a new circuit for the first time. A
+  short or a miswire just sits at the limit — nothing is destroyed, and the
+  supply tells you immediately by dropping out of constant-voltage.
+- The current readout is diagnostic gold. "384 LEDs should idle at ~380 mA"
+  becomes a measurement instead of a guess.
+- Raise the limit as confidence grows, then move to the real supply.
+
+A fuse protects a *finished* build from a fault. A current limit protects an
+*unfinished* build from you. Both are worth having; the bench supply is what
+you actually want at this stage of a project.
+
+### Choosing the fixed supply
+
+For the final build, the spec that matters is **built-in over-current and
+over-voltage protection**, which good supplies have and unbranded ones often
+do not.
+
+- **Mean Well** is the default sane choice — the **LRS** series is the
+  industry workhorse (an LRS-50-5 is 5 V / 10 A, with OCP and OVP). Enclosed
+  frame, screw terminals, needs mains wiring.
+- For a desk-friendly brick, look for a **UL/CE-listed** 5 V supply with a
+  moulded barrel plug and a datasheet that actually states OCP. Treat
+  unbranded high-current bricks with suspicion: they are exactly where the
+  protection gets omitted, and an 8 A supply with no OCP is a fire looking
+  for a fault.
+- Confirm **centre-positive** on the barrel and confirm it with a meter on
+  arrival, once, then trust it.
+- USB-C PD trigger boards are a neat modern option but generally top out
+  around 3 A at 5 V — fine for a bench, not enough for 576 LEDs.
 - **Resettable polyfuses (PPTC)** self-recover, which is lovely, but they are
   slow and carry meaningful resistance — fine at a few hundred mA, a poor fit
   at 8 A.
