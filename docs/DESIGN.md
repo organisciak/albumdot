@@ -51,6 +51,7 @@ The C3 can run LEDs + web UI, but the moment you add FFT-based beat detection al
 - **Spec: 5 V / 10 A (50 W) PSU**, with firmware enforcement: `FastLED.setMaxPowerInVoltsAndMilliamps(5, 8000)` — FastLED scales brightness down automatically if a frame would exceed the cap. Belt and suspenders.
 - **Power injection:** inject 5 V/GND at each panel row (3 points minimum), not just the chain start — 18 AWG silicone wire for the injection runs. Without injection, far pixels brown-shift when the display runs bright.
 - Inline **automotive blade fuse (7.5–10 A)** on the 5 V input. Barrel jack (5.5×2.1) or USB-C PD trigger board set to 5 V.
+- **Reverse-polarity protection is not optional** — a P-channel MOSFET ideal-diode in the high side, plus a *keyed* connector (XT60) so the supply physically cannot be attached backwards. This was learned the expensive way: a few seconds of reversed 5 V destroyed an S3 Mini outright. A WS2812B array usually survives the same fault (all the substrate diodes conduct in parallel and clamp the rail to ~0.7 V, so total dissipation is amps × 0.7 V, not amps × 5 V) but the LEDs nearest the injection point take the concentrated current and do die. Full analysis and the diagnosis procedure: `hardware/power-protection.md`.
 - Power the ESP from the same 5 V rail (VBUS pin), common ground everywhere.
 
 ---
@@ -181,6 +182,8 @@ Ventilation slots top and bottom of the backplate (50 W worst-case has real heat
 | ICS-43434 I2S mic breakout | 1 | ~$6 |
 | 74AHCT125 level shifter | 1 | ~$1 |
 | 5 V 10 A PSU + barrel jack + fuse holder | 1 | ~$15–20 |
+| XT60 pair (keyed supply connector) | 1 | ~$1 |
+| P-channel MOSFET, 30 V logic-level, low R_DS(on) (e.g. SIR800DP) | 1 | ~$1 |
 | 1000 µF cap, 330–470 Ω resistors, 18 AWG silicone wire, JST-SM connectors | — | ~$10 |
 | Opal acrylic ~200×200×3 mm | 1 | ~$8 |
 | M2/M3 hardware, standoffs | — | ~$5 |
