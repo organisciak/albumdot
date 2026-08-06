@@ -1,5 +1,7 @@
 #include <PNGdec.h>
 
+#include <memory>
+
 #include "decode_internal.h"
 
 // PNG decoding. Compiled alone — see decode_internal.h for why JPEGDEC's
@@ -48,17 +50,23 @@ int pngDraw(PNGDRAW* d) {
 
 bool decodePngBuffer(const uint8_t* data, size_t len, DecodedImage& out,
                      String& err) {
-  PNG png;
-  if (png.openRAM(const_cast<uint8_t*>(data), static_cast<int>(len), pngDraw) !=
+  // Same story as the JPEG side: the PNG object is ~48 KB and the AsyncTCP
+  // task stack is 8 KB. Heap it or reboot the device.
+  std::unique_ptr<PNG> png(new (std::nothrow) PNG());
+  if (!png) {
+    err = "not enough memory for the PNG decoder";
+    return false;
+  }
+  if (png->openRAM(const_cast<uint8_t*>(data), static_cast<int>(len), pngDraw) !=
       PNG_SUCCESS) {
     err = "PNG header could not be read";
     return false;
   }
 
-  const int sw = png.getWidth();
-  const int sh = png.getHeight();
+  const int sw = png->getWidth();
+  const int sh = png->getHeight();
   if (sw < 1 || sh < 1) {
-    png.close();
+    png->close();
     err = "PNG reports no dimensions";
     return false;
   }
@@ -67,7 +75,7 @@ bool decodePngBuffer(const uint8_t* data, size_t len, DecodedImage& out,
   decodeFitTarget(sw, sh, kMaxSourceSide, tw, th);
 
   if (!out.allocate(tw, th)) {
-    png.close();
+    png->close();
     err = "not enough memory to decode this image";
     return false;
   }
@@ -80,9 +88,9 @@ bool decodePngBuffer(const uint8_t* data, size_t len, DecodedImage& out,
   t.srcW = sw;
   t.srcH = sh;
 
-  const bool ok = png.decode(&png, 0) == PNG_SUCCESS;
+  const bool ok = png->decode(png.get(), 0) == PNG_SUCCESS;
   if (!ok) err = "PNG decode failed";
-  png.close();
+  png->close();
   return ok;
 }
 

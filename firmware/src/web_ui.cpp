@@ -190,8 +190,11 @@ void buildState(JsonObject root) {
   art["sourceWidth"] = info.sourceWidth;
   art["sourceHeight"] = info.sourceHeight;
   art["originalBytes"] = info.originalBytes;
-  art["algorithm"] = info.algorithm;
-  art["format"] = info.format;
+  // String() forces a copy. ArduinoJson stores const char* BY POINTER, and
+  // `info` is a stack local that is gone by the time the document is
+  // serialised — without the copy these fields dangle into dead stack.
+  art["algorithm"] = String(info.algorithm);
+  art["format"] = String(info.format);
 
   // Catalogues, so the UI never hard-codes a list the firmware owns: a new
   // derez algorithm appears in the picker with no page change.
@@ -271,31 +274,11 @@ void WebUI::begin(App& app) {
         collect(g_jsonBody, data, len, index, total, 16 * 1024);
       });
 
-  // --- art: encoded JPEG or PNG ------------------------------------------
-  g_server.on(
-      "/api/art", HTTP_POST,
-      [](AsyncWebServerRequest* req) {
-        if (!bodyReady(req, g_artBody, "an image body")) return;
-
-        String err;
-        const bool ok = g_app->art().setEncoded(g_artBody.data, g_artBody.len,
-                                                g_app->settings(), err);
-        g_artBody.release();
-        if (!ok) {
-          sendJsonError(req, 400, err);
-          return;
-        }
-        // Showing art means the user wants art, not whatever test pattern
-        // may still be running.
-        g_app->setTestPattern(TestPattern::None);
-        sendJsonOk(req, err);  // err may carry a non-fatal caveat
-      },
-      nullptr,
-      [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index,
-         size_t total) {
-        collect(g_artBody, data, len, index, total, kMaxUploadBytes);
-      });
-
+  // --- art -----------------------------------------------------------------
+  // ORDER MATTERS: AsyncWebServer dispatches to the first handler whose URI
+  // matches, and its matching treats a registered URI as a path prefix — a
+  // handler on /api/art also claims /api/art/raw. The more specific routes
+  // must therefore be registered first.
   // --- art: raw 24x24 RGB888 ---------------------------------------------
   g_server.on(
       "/api/art/raw", HTTP_POST,
@@ -330,6 +313,31 @@ void WebUI::begin(App& app) {
                 g_app->setTestPattern(TestPattern::None);
                 sendJsonOk(req);
               });
+
+  // --- art: encoded JPEG or PNG ------------------------------------------
+  g_server.on(
+      "/api/art", HTTP_POST,
+      [](AsyncWebServerRequest* req) {
+        if (!bodyReady(req, g_artBody, "an image body")) return;
+
+        String err;
+        const bool ok = g_app->art().setEncoded(g_artBody.data, g_artBody.len,
+                                                g_app->settings(), err);
+        g_artBody.release();
+        if (!ok) {
+          sendJsonError(req, 400, err);
+          return;
+        }
+        // Showing art means the user wants art, not whatever test pattern
+        // may still be running.
+        g_app->setTestPattern(TestPattern::None);
+        sendJsonOk(req, err);  // err may carry a non-fatal caveat
+      },
+      nullptr,
+      [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index,
+         size_t total) {
+        collect(g_artBody, data, len, index, total, kMaxUploadBytes);
+      });
 
   g_server.on("/api/art", HTTP_DELETE, [](AsyncWebServerRequest* req) {
     g_app->art().clear();
@@ -382,10 +390,19 @@ void WebUI::begin(App& app) {
       [](AsyncWebServerRequest* req, uint8_t* data, size_t len, size_t index,
          size_t total) {
         if (index == 0) {
+          // A previous upload that died mid-transfer (timeout, closed tab)
+          // leaves Update running with its write cursor mid-partition. If
+          // that zombie session isn't aborted, begin() fails and the writes
+          // below APPEND this upload to the last one's bytes — producing a
+          // spliced image that fails verification. Found the hard way.
+          if (Update.isRunning()) {
+            log_w("aborting stale OTA session");
+            Update.abort();
+          }
           // Pause rendering: interleaving flash-cache suspends with LED DMA
           // is asking for glitches at best.
           g_app->setUpdating(true);
-          if (!Update.begin(total)) {
+          if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
             log_e("OTA begin failed: %s", Update.errorString());
             return;
           }

@@ -15,10 +15,16 @@
 # app slot and cannot redraw the map it is running under. The NVS offset is
 # unchanged, so saved settings and WiFi credentials survive.
 #
+# The filesystem partition is NAMED "spiffs" even though it holds LittleFS:
+# Arduino's LittleFS.begin() mounts the partition with that label by default,
+# and a differently-named partition silently fails to mount — artwork caching
+# then dies with "filesystem full?" errors. The SubType is what matters not at
+# all; the Name is what matters entirely.
+#
 # Name,     Type, SubType,  Offset,    Size
 nvs,        data, nvs,      0x9000,    0x5000
 otadata,    data, ota,      0xe000,    0x2000
 app0,       app,  ota_0,    0x10000,   0x1B0000
 app1,       app,  ota_1,    0x1C0000,  0x1B0000
-littlefs,   data, spiffs,   0x370000,  0x80000
+spiffs,     data, spiffs,   0x370000,  0x80000
 coredump,   data, coredump, 0x3F0000,  0x10000

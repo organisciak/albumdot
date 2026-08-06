@@ -1,5 +1,7 @@
 #include <JPEGDEC.h>
 
+#include <memory>
+
 #include "decode_internal.h"
 
 // JPEG decoding. Compiled alone — see decode_internal.h for why PNGdec's
@@ -11,8 +13,9 @@ namespace {
 
 int jpegDraw(JPEGDRAW* d) {
   DecodeTarget& t = decodeTarget();
-  // pPixels is RGB8888 because setPixelType asked for it; JPEGDEC lays that
-  // out B, G, R, A in memory.
+  // pPixels is RGB8888 because setPixelType asked for it. Memory order is
+  // R, G, B, A — verified on hardware: assuming BGRA here turned a warm
+  // orange cover blue on the panel.
   const uint8_t* src = reinterpret_cast<const uint8_t*>(d->pPixels);
 
   for (int j = 0; j < d->iHeight; j++) {
@@ -25,7 +28,7 @@ int jpegDraw(JPEGDRAW* d) {
       if (!decodeKeep(sx, t.srcW, t.dstW)) continue;
       const int tx = decodeMapCoord(sx, t.srcW, t.dstW);
       const uint8_t* p = src + (static_cast<size_t>(j) * d->iWidth + i) * 4;
-      decodePutPixel(tx, ty, p[2], p[1], p[0]);
+      decodePutPixel(tx, ty, p[0], p[1], p[2]);
     }
   }
   return 1;
@@ -59,17 +62,25 @@ int chooseJpegScale(int w, int h, int cap, int& outW, int& outH) {
 
 bool decodeJpegBuffer(const uint8_t* data, size_t len, DecodedImage& out,
                       String& err) {
-  JPEGDEC jpeg;
-  if (!jpeg.openRAM(const_cast<uint8_t*>(data), static_cast<int>(len),
-                    jpegDraw)) {
+  // JPEGDEC is a ~34 KB object (it embeds its MCU buffers). Decoding runs on
+  // the AsyncTCP task, whose stack is 8 KB — declaring this local overflowed
+  // it straight into the stack-canary watchpoint and rebooted the device.
+  // Heap-allocated, it is a transient 34 KB against >100 KB of free heap.
+  std::unique_ptr<JPEGDEC> jpeg(new (std::nothrow) JPEGDEC());
+  if (!jpeg) {
+    err = "not enough memory for the JPEG decoder";
+    return false;
+  }
+  if (!jpeg->openRAM(const_cast<uint8_t*>(data), static_cast<int>(len),
+                     jpegDraw)) {
     err = "JPEG header could not be read";
     return false;
   }
 
-  const int sw = jpeg.getWidth();
-  const int sh = jpeg.getHeight();
+  const int sw = jpeg->getWidth();
+  const int sh = jpeg->getHeight();
   if (sw < 1 || sh < 1) {
-    jpeg.close();
+    jpeg->close();
     err = "JPEG reports no dimensions";
     return false;
   }
@@ -81,7 +92,7 @@ bool decodeJpegBuffer(const uint8_t* data, size_t len, DecodedImage& out,
   decodeFitTarget(scaledW, scaledH, kMaxSourceSide, tw, th);
 
   if (!out.allocate(tw, th)) {
-    jpeg.close();
+    jpeg->close();
     err = "not enough memory to decode this image";
     return false;
   }
@@ -94,10 +105,10 @@ bool decodeJpegBuffer(const uint8_t* data, size_t len, DecodedImage& out,
   t.srcW = scaledW;
   t.srcH = scaledH;
 
-  jpeg.setPixelType(RGB8888);
-  const bool ok = jpeg.decode(0, 0, scaleOpt) == 1;
+  jpeg->setPixelType(RGB8888);
+  const bool ok = jpeg->decode(0, 0, scaleOpt) == 1;
   if (!ok) err = "JPEG decode failed";
-  jpeg.close();
+  jpeg->close();
   return ok;
 }
 

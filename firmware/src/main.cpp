@@ -24,6 +24,10 @@ uint32_t g_nextFrameMs = 0;
 
 void setup() {
   Serial.begin(115200);
+  // Route the ESP log stream (log_i/log_e) to Serial. With CDC-on-boot,
+  // Serial is the USB port but the log console is still UART0 — without
+  // this call every log_* line goes to pins that connect to nothing.
+  Serial.setDebugOutput(true);
   delay(200);  // let the USB CDC port enumerate before the first log line
 
   log_i("AlbumDot starting on %s", ALBUM_BOARD_NAME);

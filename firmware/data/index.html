@@ -177,7 +177,9 @@
     <div class="row"><label for="vert">Vertical (column-major)</label><input type="checkbox" id="vert"></div>
     <div class="row"><label for="flipx">Flip X</label><input type="checkbox" id="flipx"></div>
     <div class="row"><label for="flipy">Flip Y</label><input type="checkbox" id="flipy"></div>
-    <table class="kv" id="outputtable"></table>
+    <div id="outputpins"></div>
+    <div class="hint">Changing a data pin rebuilds the LED outputs immediately —
+      no reboot needed. Each output drives one panel column, wired bottom-up.</div>
   </details>
 </div>
 
@@ -365,9 +367,39 @@ function render(){
   $("flipy").checked = s.panels.layout.flipY;
   $("maperr").innerHTML = d.mapValid ? ""
       : '<div class="warnbox">Panel map invalid: ' + d.mapError + '</div>';
-  $("outputtable").innerHTML = rows(
-    d.outputs.map((o,i) => ["Output " + (i+1) + " · GPIO " + o.gpio,
-                            o.length + " LEDs @ " + o.start]));
+
+  // Data-pin editors, one per output. Rebuilt only when the output count
+  // changes so typing in one is not clobbered by the 2 s state refresh.
+  const op = $("outputpins");
+  const souts = s.panels.outputs || [];
+  if (op.childElementCount !== souts.length) {
+    op.innerHTML = "";
+    souts.forEach((o, i) => {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = '<label>Output ' + (i+1) + ' data pin</label>' +
+        '<input type="number" min="-1" max="48" step="1" data-out="' + i + '">' +
+        '<span class="val" id="outinfo' + i + '"></span>';
+      op.appendChild(row);
+      row.querySelector("input").addEventListener("change", e => {
+        if (suppress) return;
+        const gpio = parseInt(e.target.value);
+        if (isNaN(gpio)) return;
+        // The map is one document: send every output back with only this
+        // GPIO changed, so a partial write cannot orphan a panel list.
+        const outs = state.settings.panels.outputs.map((x, j) =>
+          ({gpio: j === i ? gpio : x.gpio, panels: x.panels}));
+        patch({panels:{outputs: outs}});
+      });
+    });
+  }
+  souts.forEach((o, i) => {
+    const inp = op.querySelector('input[data-out="' + i + '"]');
+    if (inp && document.activeElement !== inp) inp.value = o.gpio;
+    const info = $("outinfo" + i);
+    const live = d.outputs[i];
+    if (info) info.textContent = live ? (live.length + " LEDs") : "—";
+  });
 
   // device
   $("stattable").innerHTML = rows([

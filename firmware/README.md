@@ -16,7 +16,8 @@ image (gzipped at build time by `scripts/embed_web.py`), so there is nothing
 else to flash; after the first USB flash, updates go over the air:
 
 ```bash
-curl -X POST --data-binary @.pio/build/s3mini/firmware.bin http://album.local/api/update
+curl -X POST -H 'Content-Type: application/octet-stream' \
+     --data-binary @.pio/build/s3mini/firmware.bin http://album.local/api/update
 ```
 
 (or the "Update firmware" button under Device → Maintenance). `pio run -t
@@ -99,11 +100,16 @@ budget cannot cover the display at rest, it blanks rather than pretending.
 ## API
 
 ```bash
-# Push album art — the device crops, downscales and colour-corrects
-curl -X POST --data-binary @cover.jpg http://album.local/api/art
+# Push album art — the device crops, downscales and colour-corrects.
+# The Content-Type header is REQUIRED: without it curl sends
+# x-www-form-urlencoded, which the server parses as form fields and the
+# binary body never reaches the handler.
+curl -X POST -H 'Content-Type: application/octet-stream' \
+     --data-binary @cover.jpg http://album.local/api/art
 
 # Push already-correctly-sized pixels: 24*24*3 bytes of RGB888, row-major
-curl -X POST --data-binary @frame.rgb http://album.local/api/art/raw
+curl -X POST -H 'Content-Type: application/octet-stream' \
+     --data-binary @frame.rgb http://album.local/api/art/raw
 
 # Re-process the cached original with current settings (algorithm changes)
 curl -X POST http://album.local/api/art/reprocess
@@ -124,7 +130,8 @@ curl -X DELETE http://album.local/api/art
 curl -X POST http://album.local/api/reboot
 
 # OTA firmware update (reboots into the new image on success)
-curl -X POST --data-binary @firmware.bin http://album.local/api/update
+curl -X POST -H 'Content-Type: application/octet-stream' \
+     --data-binary @firmware.bin http://album.local/api/update
 ```
 
 Bodies are raw, not multipart: `curl --data-binary` is easier for every
