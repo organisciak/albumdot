@@ -131,6 +131,121 @@ project already specs an inline blade fuse, so this is one diode away.
 Trade-off versus the P-FET: it is destructive-but-sacrificial (you replace a
 fuse) rather than transparent. Both are fine; the FET is nicer to live with.
 
+## Fuses: what they do, and what they don't
+
+A fuse is a deliberately weak link — a thin wire sized to melt before
+anything else in the circuit does. That sentence contains the whole design
+philosophy, including its limits.
+
+### A fuse protects wiring, not semiconductors
+
+**A fuse would not have prevented the incident above.** Silicon fails in
+microseconds; a fuse takes milliseconds to seconds. By the time the fuse
+notices, the magic smoke has already left the chip. Fuses exist to stop a
+fault from becoming a *fire*, not to keep your controller alive.
+
+Concretely, a fuse protects against:
+
+- a dead short melting the insulation off your wiring
+- a sustained overload cooking a connector or a trace
+- a supply dumping its full energy into a fault indefinitely
+
+It does nothing about reverse polarity, overvoltage, or ESD. Those are
+different threats needing different parts — see the table at the end.
+
+### Why big supplies specifically
+
+This is the part that actually answers "do I need one":
+
+A 1.5 A USB supply is **self-limiting**. Short it and it browns out or shuts
+down; it physically cannot deliver enough energy to start a fire. That is
+why the breadboard phase of this project needed no fuse.
+
+An 8 A supply can deliver 40 W into a fault *continuously and happily*.
+Short a thin wire across it and the wire becomes the fuse — it glows, the
+insulation melts, and things catch fire. The fuse is there so that a known,
+cheap, contained component fails instead of your wiring.
+
+**The rule: the moment a supply can deliver more current than your thinnest
+wire can safely carry, you need a fuse.** For anything at or above a couple
+of amps, fit one.
+
+### Fuses are not precision devices
+
+The most common misconception, and it changes how you size them. A fuse does
+not blow at its rating — it blows *well above* it, and slowly:
+
+| Current, as % of fuse rating | Roughly when it blows |
+|---|---|
+| 100 % | Never. This is the rating it carries indefinitely. |
+| 135 % | Around an hour |
+| 200 % | Seconds |
+| 400 %+ | Milliseconds |
+
+Two consequences:
+
+1. **Size the fuse to protect the wire, not to trip at your load.** Pick a
+   rating comfortably above maximum normal draw (~125–150 %) and comfortably
+   below what the wiring can carry.
+2. **If your supply's own current limit is below the fuse's blow threshold,
+   the fuse never blows** — the supply's protection is doing the work. A good
+   regulated 8 A brick shorted through a 10 A fuse just current-limits at 8 A
+   forever; the fuse sits there at 80 % of rating, unbothered. The fuse earns
+   its keep when the supply's protection fails, when the supply is cheap and
+   unregulated, or when the energy source is a battery (a LiPo will happily
+   deliver 100 A into a short — there, the fuse is the *only* thing between
+   you and a fire).
+
+### Sizing for this project
+
+- Maximum normal draw is whatever the firmware's ABL budget is set to. With
+  an 8 A supply, set the budget to ~7000 mA to leave headroom.
+- 18 AWG silicone wire carries ~16 A in free air, comfortably more than the
+  supply can produce.
+- So: **a 10 A fuse.** Above the 7 A working maximum so it never nuisance-
+  blows, well under the wire's capacity so the wire is never the weak link.
+
+Note this supersedes the "7.5–10 A" range in `docs/DESIGN.md` §3, which was
+written assuming a 10 A supply. With the ABL budget at 7000 mA, a 7.5 A fuse
+sits at 93 % of rating during normal bright playback and will eventually
+nuisance-blow. Go with 10 A.
+
+### What to buy
+
+- **Automotive blade fuses (ATO/ATC or Mini)** with an inline holder. Cheap,
+  available everywhere, easy to swap, and designed for exactly this DC
+  current range. This is the right choice here.
+- **Glass cartridge (5×20 mm)** inline holders also work and are common.
+- **Resettable polyfuses (PPTC)** self-recover, which is lovely, but they are
+  slow and carry meaningful resistance — fine at a few hundred mA, a poor fit
+  at 8 A.
+- **Fast-blow vs. slow-blow:** slow-blow (time-delay) tolerates the inrush of
+  charging the 1000 µF input capacitor. Standard blade fuses are already
+  slow enough; don't overthink it.
+- **Voltage rating** is irrelevant at 5 V — an arc cannot sustain itself at
+  this voltage. It starts to matter above ~48 V DC, where a fuse rated only
+  for AC may fail to interrupt the arc (AC self-extinguishes at every zero
+  crossing; DC does not).
+
+### Placement
+
+In the **positive lead, as close to the supply as physically possible.** The
+fuse protects everything downstream of it, so putting it upstream covers the
+most wire. A fuse at the far end of a run leaves that whole run unprotected.
+
+### The layered picture
+
+No single component covers every threat. Each of these is cheap; together
+they are the difference between a mistake costing a dollar and costing a
+board:
+
+| Threat | What protects you |
+|---|---|
+| Short circuit, sustained overload, fire | **Fuse** |
+| Reverse polarity | **P-FET ideal-diode**, and a **keyed connector** |
+| Overvoltage spike | **TVS diode** across the rail |
+| Human error at the bench | **Keyed connector** (the one that actually works) |
+
 ## Standing rules
 
 - **Never connect the LED supply while USB is also connected.** Reverse
