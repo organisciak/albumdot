@@ -150,6 +150,9 @@ void buildState(JsonObject root) {
   disp["mapValid"] = app.map().valid();
   disp["mapError"] = app.map().error();
   disp["maxParallelOutputs"] = LedOutput::maxParallelOutputs();
+  // Outputs the driver actually created; if this is ever less than the map's
+  // output count, bus creation failed and the map alone would hide it.
+  disp["driverOutputs"] = app.driverOutputCount();
   JsonArray outs = disp["outputs"].to<JsonArray>();
   for (int o = 0; o < app.map().outputCount(); o++) {
     JsonObject e = outs.add<JsonObject>();
@@ -419,6 +422,36 @@ void WebUI::begin(App& app) {
           }
         }
       });
+
+  // --- hardware diagnostics ----------------------------------------------
+  // Drives ONE pixel through the RMT peripheral — a different silicon block
+  // from the LCD_CAM driver the firmware normally uses. Exists to split
+  // "LED driver bug" from "signal never leaves the board": same pin, same
+  // wiring, independent transmit hardware. Pauses rendering so the LCD
+  // driver cannot reclaim the pin mid-test; reboot (or /api/reboot) restores
+  // normal output fully.
+  g_server.on("/api/diag/pixel", HTTP_POST, [](AsyncWebServerRequest* req) {
+    if (!req->hasParam("pin")) {
+      sendJsonError(req, 400, "missing 'pin'");
+      return;
+    }
+    const int pin = req->getParam("pin")->value().toInt();
+    if (pin < 0 || pin > 48) {
+      sendJsonError(req, 400, "pin out of range");
+      return;
+    }
+    auto param = [&](const char* name, int dflt) {
+      return req->hasParam(name) ? req->getParam(name)->value().toInt() : dflt;
+    };
+    const uint8_t r = constrain(param("r", 180), 0, 255);
+    const uint8_t g = constrain(param("g", 0), 0, 255);
+    const uint8_t b = constrain(param("b", 0), 0, 255);
+    g_app->setUpdating(true);  // park the LCD driver
+    rgbLedWrite(static_cast<uint8_t>(pin), r, g, b);
+    sendJsonOk(req, "one pixel via RMT on GPIO " + String(pin) +
+                        " — first LED of that chain should show it; reboot to "
+                        "restore normal output");
+  });
 
   // --- housekeeping ------------------------------------------------------
   g_server.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest* req) {

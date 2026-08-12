@@ -57,6 +57,9 @@ class App {
   /** Re-derez the cached original with current settings. */
   bool reprocessArt(String& err) { return art_.reprocess(settings_, err); }
 
+  /** Outputs the LED driver actually created (vs. what the map asked for). */
+  int driverOutputCount() const { return leds_.outputCount(); }
+
   Settings& settings() { return settings_; }
   const Settings& settings() const { return settings_; }
   const XYMap& map() const { return map_; }
