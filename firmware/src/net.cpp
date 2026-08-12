@@ -13,8 +13,12 @@ namespace {
 // Retry backoff. WiFi that is merely out of range should not spin the radio
 // at full rate forever, but a router that rebooted should be picked up
 // within a reasonable time.
-constexpr uint32_t kRetryMs = 30000;
+constexpr uint32_t kRetryMs = 45000;
 constexpr uint32_t kConnectTimeoutMs = 20000;
+// While the AP fallback is serving, the station gets a bounded probe window
+// and is then silenced until the next one. See startAccessPoint() for why
+// leaving it retrying continuously makes the AP unusable.
+constexpr uint32_t kApProbeWindowMs = 12000;
 // After this many failed attempts, fall back to the AP so the device stays
 // configurable rather than retrying credentials that are simply wrong.
 constexpr uint32_t kAttemptsBeforeAp = 3;
@@ -96,6 +100,11 @@ void Net::begin(const Settings& s) {
   mdnsUp_ = false;
 
   WiFi.persistent(false);
+  // Own the retry policy outright. The Arduino stack's auto-reconnect fires
+  // roughly once a second on failure, underneath and in addition to the
+  // logic here — which made the attempt counter meaningless and, worse,
+  // saturated the radio (see startAccessPoint()).
+  WiFi.setAutoReconnect(false);
   WiFi.setHostname(hostname_.c_str());
   // Sleep costs responsiveness on the web UI for power savings this device,
   // wired to a wall supply, has no use for.
@@ -148,8 +157,24 @@ void Net::startAccessPoint() {
   // device with bad credentials.
   WiFi.mode(ssid_.length() > 0 ? WIFI_AP_STA : WIFI_AP);
   WiFi.softAP(ALBUM_AP_SSID);
+
+  // CRITICAL: silence the station before serving the AP.
+  //
+  // AP and STA share one radio. A station retrying authentication every
+  // second — which is what the stack does on failure — starves the AP's
+  // beacon transmissions, so the setup network is "up" by every internal
+  // measure and yet invisible to every phone in the room. That is a worse
+  // failure than not starting the AP at all, because the logs claim success.
+  //
+  // The station therefore gets a bounded probe window (kApProbeWindowMs) and
+  // is then disconnected until the next attempt, leaving the radio free to
+  // beacon for the majority of each cycle.
+  WiFi.disconnect(false, false);
+  staProbing_ = false;
+
   state_ = NetState::AccessPoint;
   apSince_ = millis();
+  lastAttemptMs_ = millis();
   log_i("access point '%s' up at %s (stays up while retrying '%s')",
         ALBUM_AP_SSID, WiFi.softAPIP().toString().c_str(),
         ssid_.length() ? ssid_.c_str() : "-");
@@ -178,6 +203,7 @@ void Net::loop() {
               WiFi.RSSI());
         startMdns();
       } else if (millis() - lastAttemptMs_ > kConnectTimeoutMs) {
+        // Auto-reconnect is off, so each attempt is explicitly ours.
         if (attempts_ >= kAttemptsBeforeAp) {
           log_w("giving up on '%s'; falling back to the setup AP",
                 ssid_.c_str());
@@ -206,6 +232,7 @@ void Net::loop() {
       if (WiFi.status() == WL_CONNECTED) {
         state_ = NetState::Connected;
         attempts_ = 0;
+        staProbing_ = false;
         log_i("station joined while in AP mode: %s",
               WiFi.localIP().toString().c_str());
         // Drop the setup AP now that the real network is up; it has served
@@ -213,9 +240,19 @@ void Net::loop() {
         WiFi.softAPdisconnect(true);
         WiFi.mode(WIFI_STA);
         startMdns();
-      } else if (ssid_.length() > 0 && millis() - lastAttemptMs_ > kRetryMs) {
+      } else if (staProbing_ &&
+                 millis() - lastAttemptMs_ > kApProbeWindowMs) {
+        // Probe window closed without success — go quiet so the AP can
+        // actually be seen and joined.
+        staProbing_ = false;
         lastAttemptMs_ = millis();
-        log_i("retrying '%s' in the background (AP stays up)", ssid_.c_str());
+        WiFi.disconnect(false, false);
+        log_i("probe of '%s' failed; radio quiet, AP serving", ssid_.c_str());
+      } else if (!staProbing_ && ssid_.length() > 0 &&
+                 millis() - lastAttemptMs_ > kRetryMs) {
+        staProbing_ = true;
+        lastAttemptMs_ = millis();
+        log_i("brief probe of '%s' (AP stays up)", ssid_.c_str());
         WiFi.begin(ssid_.c_str(), psk_.c_str());
       }
       break;

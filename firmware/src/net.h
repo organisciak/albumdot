@@ -53,6 +53,7 @@ class Net {
   uint32_t lastAttemptMs_ = 0;
   uint32_t attempts_ = 0;
   uint32_t apSince_ = 0;
+  bool staProbing_ = false;  // station is inside its bounded AP-mode probe
   bool mdnsUp_ = false;
 };
 
