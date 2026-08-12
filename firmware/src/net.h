@@ -52,6 +52,7 @@ class Net {
   String psk_;
   uint32_t lastAttemptMs_ = 0;
   uint32_t attempts_ = 0;
+  uint32_t apSince_ = 0;
   bool mdnsUp_ = false;
 };
 

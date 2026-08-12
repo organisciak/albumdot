@@ -13,11 +13,79 @@ namespace {
 // Retry backoff. WiFi that is merely out of range should not spin the radio
 // at full rate forever, but a router that rebooted should be picked up
 // within a reasonable time.
-constexpr uint32_t kRetryMs = 15000;
+constexpr uint32_t kRetryMs = 30000;
 constexpr uint32_t kConnectTimeoutMs = 20000;
 // After this many failed attempts, fall back to the AP so the device stays
 // configurable rather than retrying credentials that are simply wrong.
 constexpr uint32_t kAttemptsBeforeAp = 3;
+}  // namespace
+
+namespace {
+/**
+ * Log every visible network with its signal and security mode.
+ *
+ * Exists because "auth failed" has several very different causes that look
+ * identical from the outside: wrong password, signal too weak to complete
+ * the handshake, or a security mode the ESP32 cannot negotiate. A scan
+ * distinguishes them in one shot — and it doubles as proof that the radio's
+ * receive path works, which a failing station connection otherwise leaves in
+ * doubt.
+ */
+void logScan() {
+  // A scan cannot run while a connection attempt is in flight — scanNetworks()
+  // returns WIFI_SCAN_FAILED instantly rather than blocking. That returns the
+  // same "0 networks" a dead antenna would, so the in-flight attempt must be
+  // stopped first or the diagnostic lies in exactly the situation it exists
+  // for. (Tell the two apart by duration: a real scan takes seconds.)
+  // A disconnect alone is not enough — after repeated failed joins the STA
+  // state machine sits in a state the driver will not scan from (it also
+  // logs ESP_ERR_WIFI_STATE on clear-config). Cycling the radio off and back
+  // to a clean STA mode is what actually frees it.
+  WiFi.scanDelete();
+  WiFi.disconnect(true, false);
+  WiFi.mode(WIFI_OFF);
+  delay(200);
+  WiFi.mode(WIFI_STA);
+  delay(200);
+
+  log_i("scanning for networks...");
+  const uint32_t t0 = millis();
+  const int n = WiFi.scanNetworks(/*async=*/false, /*show_hidden=*/true);
+  const uint32_t took = millis() - t0;
+
+  if (n < 0) {
+    log_w("scan did not run (code %d after %u ms) — this says nothing about "
+          "the radio, only that the driver refused the request",
+          n, took);
+    return;
+  }
+  if (n == 0) {
+    log_w("scan completed in %u ms and found NO networks — now the antenna or "
+          "RF section is a fair suspect",
+          took);
+    return;
+  }
+  log_i("scan completed in %u ms", took);
+  log_i("%d networks visible:", n);
+  for (int i = 0; i < n; i++) {
+    const char* auth = "?";
+    switch (WiFi.encryptionType(i)) {
+      case WIFI_AUTH_OPEN: auth = "open"; break;
+      case WIFI_AUTH_WEP: auth = "WEP"; break;
+      case WIFI_AUTH_WPA_PSK: auth = "WPA"; break;
+      case WIFI_AUTH_WPA2_PSK: auth = "WPA2"; break;
+      case WIFI_AUTH_WPA_WPA2_PSK: auth = "WPA/WPA2"; break;
+      case WIFI_AUTH_WPA2_ENTERPRISE: auth = "WPA2-ENTERPRISE"; break;
+      case WIFI_AUTH_WPA3_PSK: auth = "WPA3"; break;
+      case WIFI_AUTH_WPA2_WPA3_PSK: auth = "WPA2/WPA3"; break;
+      case WIFI_AUTH_WAPI_PSK: auth = "WAPI"; break;
+      default: break;
+    }
+    log_i("  %-32s ch%-3d %4d dBm  %s", WiFi.SSID(i).c_str(), WiFi.channel(i),
+          WiFi.RSSI(i), auth);
+  }
+  WiFi.scanDelete();
+}
 }  // namespace
 
 void Net::begin(const Settings& s) {
@@ -37,6 +105,10 @@ void Net::begin(const Settings& s) {
     startAccessPoint();
     return;
   }
+
+  WiFi.mode(WIFI_STA);
+  logScan();  // one shot at boot; the log is the diagnostic
+
   startStation();
 }
 
@@ -59,11 +131,28 @@ void Net::startStation() {
 }
 
 void Net::startAccessPoint() {
-  WiFi.mode(WIFI_AP);
+  // Re-scan on the way into the fallback. Boot-time output is easy to miss —
+  // the USB CDC port has not finished enumerating when it prints — and this
+  // is precisely the moment the information is wanted: we are here because
+  // the station could not join, and the scan says whether that is signal,
+  // security mode, or a genuinely absent network.
+  if (ssid_.length() > 0) logScan();
+
+  // AP_STA, not AP, when credentials exist: the setup network must stay
+  // continuously visible while the station keeps retrying in the background.
+  //
+  // An earlier version tore the AP down on every station retry, so it was
+  // only broadcasting for a few seconds out of each minute — you had to be
+  // scanning at exactly the right moment to see it. A fallback you cannot
+  // reliably find is not a fallback, and this is the one path that rescues a
+  // device with bad credentials.
+  WiFi.mode(ssid_.length() > 0 ? WIFI_AP_STA : WIFI_AP);
   WiFi.softAP(ALBUM_AP_SSID);
   state_ = NetState::AccessPoint;
-  log_i("access point '%s' up at %s", ALBUM_AP_SSID,
-        WiFi.softAPIP().toString().c_str());
+  apSince_ = millis();
+  log_i("access point '%s' up at %s (stays up while retrying '%s')",
+        ALBUM_AP_SSID, WiFi.softAPIP().toString().c_str(),
+        ssid_.length() ? ssid_.c_str() : "-");
   startMdns();
 }
 
@@ -110,14 +199,24 @@ void Net::loop() {
       break;
 
     case NetState::AccessPoint:
-      // If credentials exist, keep trying the real network in the background
-      // so a router that comes back does not need a manual reboot.
-      if (ssid_.length() > 0 && millis() - lastAttemptMs_ > kRetryMs) {
+      // Keep trying the real network in the background so a router that comes
+      // back does not need a manual reboot — but WITHOUT dropping the AP, so
+      // the setup page stays reachable the whole time. In AP_STA mode both
+      // interfaces coexist.
+      if (WiFi.status() == WL_CONNECTED) {
+        state_ = NetState::Connected;
         attempts_ = 0;
-        MDNS.end();
-        mdnsUp_ = false;
+        log_i("station joined while in AP mode: %s",
+              WiFi.localIP().toString().c_str());
+        // Drop the setup AP now that the real network is up; it has served
+        // its purpose and leaving it broadcasting is just confusing.
         WiFi.softAPdisconnect(true);
-        startStation();
+        WiFi.mode(WIFI_STA);
+        startMdns();
+      } else if (ssid_.length() > 0 && millis() - lastAttemptMs_ > kRetryMs) {
+        lastAttemptMs_ = millis();
+        log_i("retrying '%s' in the background (AP stays up)", ssid_.c_str());
+        WiFi.begin(ssid_.c_str(), psk_.c_str());
       }
       break;
 
