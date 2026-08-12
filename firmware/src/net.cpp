@@ -22,6 +22,26 @@ constexpr uint32_t kApProbeWindowMs = 12000;
 // After this many failed attempts, fall back to the AP so the device stays
 // configurable rather than retrying credentials that are simply wrong.
 constexpr uint32_t kAttemptsBeforeAp = 3;
+
+/**
+ * Reduced TX power, applied to both STA and AP.
+ *
+ * Diagnostic for the 2026-08-12 bring-up: RX was perfect (27 networks at
+ * -50 dBm) while auth frames went unanswered by two different routers AND
+ * the softAP was invisible to every scanner — the signature of a transmit
+ * path that isn't radiating. Two mechanisms respond to lower TX power:
+ * supply sag during full-power bursts (~350 mA spikes), and power reflected
+ * off a detuned antenna. 8.5 dBm is the widely used "make flaky boards work"
+ * setting. If this fixes it, make TX power a proper runtime setting; if not,
+ * the antenna/matching hardware is condemned by elimination.
+ */
+constexpr wifi_power_t kTxPower = WIFI_POWER_8_5dBm;
+
+void applyTxPower(const char* who) {
+  const bool ok = WiFi.setTxPower(kTxPower);
+  log_i("%s: TX power set to %d (ok=%d, readback %d)", who,
+        static_cast<int>(kTxPower), ok, static_cast<int>(WiFi.getTxPower()));
+}
 }  // namespace
 
 namespace {
@@ -133,6 +153,7 @@ void Net::startStation() {
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(hostname_.c_str());
   WiFi.begin(ssid_.c_str(), psk_.c_str());
+  applyTxPower("sta");  // after begin: setTxPower needs the radio started
   state_ = NetState::Connecting;
   lastAttemptMs_ = millis();
   attempts_++;
@@ -156,7 +177,17 @@ void Net::startAccessPoint() {
   // reliably find is not a fallback, and this is the one path that rescues a
   // device with bad credentials.
   WiFi.mode(ssid_.length() > 0 ? WIFI_AP_STA : WIFI_AP);
-  WiFi.softAP(ALBUM_AP_SSID);
+  // Log what actually happened rather than assuming: an unchecked softAP()
+  // return already cost hours today.
+  const bool apOk = WiFi.softAP(ALBUM_AP_SSID);
+  if (!apOk) {
+    log_e("softAP('%s') FAILED — the setup network is NOT running",
+          ALBUM_AP_SSID);
+  } else {
+    log_i("softAP up: ssid '%s', channel %d, bssid %s", ALBUM_AP_SSID,
+          WiFi.channel(), WiFi.softAPmacAddress().c_str());
+  }
+  applyTxPower("ap");
 
   // CRITICAL: silence the station before serving the AP.
   //
