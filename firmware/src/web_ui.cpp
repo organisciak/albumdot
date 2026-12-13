@@ -185,6 +185,7 @@ void buildState(JsonObject root) {
   net["hostname"] = app.net().hostname();
   net["mdns"] = app.net().hostname() + ".local";
   net["rssi"] = app.net().rssi();
+  net["lastDisconnect"] = app.net().lastDisconnectReason();
 
   const ArtInfo info = app.art().info();
   JsonObject art = root["art"].to<JsonObject>();

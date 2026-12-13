@@ -110,6 +110,13 @@ void logScan() {
   }
   WiFi.scanDelete();
 }
+// Written from the WiFi event task, read from loop() and the web task.
+// 2 = AUTH_EXPIRE (TX path, see notes), 15/204 = wrong password,
+// 201 = SSID not found (wrong name, or a 5 GHz-only network).
+volatile uint8_t g_lastDisconnectReason = 0;
+bool g_eventHooked = false;
+uint32_t g_lastHeartbeatMs = 0;
+constexpr uint32_t kHeartbeatMs = 10000;
 }  // namespace
 
 void Net::begin(const Settings& s) {
@@ -120,6 +127,14 @@ void Net::begin(const Settings& s) {
   mdnsUp_ = false;
 
   WiFi.persistent(false);
+  if (!g_eventHooked) {
+    g_eventHooked = true;
+    WiFi.onEvent(
+        [](arduino_event_id_t, arduino_event_info_t info) {
+          g_lastDisconnectReason = info.wifi_sta_disconnected.reason;
+        },
+        ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+  }
   // Own the retry policy outright. The Arduino stack's auto-reconnect fires
   // roughly once a second on failure, underneath and in addition to the
   // logic here — which made the attempt counter meaningless and, worse,
@@ -225,6 +240,15 @@ void Net::startMdns() {
 }
 
 void Net::loop() {
+  // A plain Serial line, not log_*: proves the console path is alive even
+  // when nothing else is happening, and says where the network stands.
+  if (millis() - g_lastHeartbeatMs > kHeartbeatMs) {
+    g_lastHeartbeatMs = millis();
+    Serial.printf("[net] %s ssid='%s' attempts=%u ip=%s last_disconnect=%u\n",
+                  stateName(), ssid_.c_str(), (unsigned)attempts_,
+                  ip().c_str(), (unsigned)g_lastDisconnectReason);
+  }
+
   switch (state_) {
     case NetState::Connecting:
       if (WiFi.status() == WL_CONNECTED) {
@@ -308,6 +332,8 @@ String Net::ip() const {
   if (state_ == NetState::Connected) return WiFi.localIP().toString();
   return "";
 }
+
+uint8_t Net::lastDisconnectReason() const { return g_lastDisconnectReason; }
 
 int Net::rssi() const {
   return state_ == NetState::Connected ? WiFi.RSSI() : 0;

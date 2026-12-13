@@ -40,6 +40,8 @@ class Net {
   String ip() const;
   String hostname() const { return hostname_; }
   int rssi() const;
+  /** Reason code of the last station disconnect (0 = none yet). */
+  uint8_t lastDisconnectReason() const;
 
  private:
   void startStation();

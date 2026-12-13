@@ -95,7 +95,7 @@
     <div class="badge" id="testbadge" hidden></div>
   </div>
   <div class="drop" id="drop">Drop album art here, or tap to choose
-    <input type="file" id="file" accept="image/jpeg,image/png" hidden>
+    <input type="file" id="file" accept="image/*" hidden>
   </div>
   <div class="btns">
     <button id="reprocess">Re-process</button>
@@ -287,6 +287,26 @@ async function pollPreview(){
 }
 
 // --- rendering the page from state ----------------------------------------
+// render() runs every 2 s. It must never clobber what the user is typing:
+// a field is skipped while it has focus, and the network fields (which only
+// apply on "Save") stay untouched from the first keystroke until saved.
+const editing = new Set();
+["host","ssid"].forEach(id =>
+  $(id).addEventListener("input", () => editing.add(id)));
+function syncField(id, v){
+  const el = $(id);
+  if (document.activeElement === el || editing.has(id)) return;
+  el.value = v;
+}
+
+// ESP-IDF station disconnect reasons worth telling a human about.
+function disconnectText(r){
+  if (r === 201) return "network not found (wrong name, or 5 GHz only?)";
+  if (r === 15 || r === 202 || r === 204) return "wrong password?";
+  if (r === 2) return "no answer from router (weak signal or radio)";
+  return "code " + r;
+}
+
 function render(){
   if (!state) return;
   const s = state.settings, d = state.display, st = state.stats,
@@ -296,7 +316,9 @@ function render(){
   $("board").textContent = state.board || "";
   $("netline").textContent = n.state === "connected"
       ? n.ip + " · " + n.rssi + " dBm"
-      : (n.state === "access-point" ? "setup AP · " + n.ip : n.state);
+      : (n.state === "access-point" ? "setup AP · " + n.ip : n.state) +
+        (n.state !== "connected" && n.lastDisconnect
+          ? " · last Wi-Fi failure: " + disconnectText(n.lastDisconnect) : "");
   $("mdnsname").textContent = n.mdns;
 
   // algorithms
@@ -334,10 +356,10 @@ function render(){
   setRange("gamma", s.display.gamma, v => (+v).toFixed(2));
   $("order").value = s.display.colorOrder;
 
-  $("budget").value = Math.round(s.power.budgetMA);
-  $("perled").value = s.power.perLedMA;
-  $("idleled").value = s.power.idleLedMA;
-  $("ctrlma").value = s.power.controllerMA;
+  syncField("budget", Math.round(s.power.budgetMA));
+  syncField("perled", s.power.perLedMA);
+  syncField("idleled", s.power.idleLedMA);
+  syncField("ctrlma", s.power.controllerMA);
 
   // Power: state the arithmetic rather than leaving the dimness a mystery.
   const pct = (h.maxWhiteFraction*100);
@@ -411,8 +433,8 @@ function render(){
     ["Uptime", fmtUptime(st.uptimeS)],
   ]);
 
-  $("host").value = s.hostname;
-  $("ssid").value = s.wifi.ssid;
+  syncField("host", s.hostname);
+  syncField("ssid", s.wifi.ssid);
   $("psk").placeholder = s.wifi.hasPassword ? "(unchanged)" : "(none set)";
 
   // art
@@ -490,16 +512,67 @@ drop.addEventListener("drop", e => {
   if (e.dataTransfer.files.length) upload(e.dataTransfer.files[0]);
 });
 
-async function upload(file){
-  if (!/^image\/(jpeg|png)$/.test(file.type)) {
-    toast("JPEG or PNG only", "err"); return;
+// The device decodes into a buffer capped at 256 px per side (ALBUM_DEREZ_MAX_SRC)
+// and refuses bodies over 256 KB, so a phone photo is shrunk here first. The
+// device would discard that detail anyway, and the browser resamples with
+// proper averaging where the device's decoder can only skip pixels. It also
+// means any format the browser can open (HEIC, WebP, ...) works.
+const SRC_MAX_SIDE = 256;
+const UPLOAD_MAX_BYTES = 256 * 1024;
+
+async function decodeImage(file){
+  if (window.createImageBitmap) {
+    try { return await createImageBitmap(file, {imageOrientation:"from-image"}); }
+    catch (e) { /* fall through to <img> */ }
   }
-  drop.textContent = "Uploading " + (file.size/1024).toFixed(0) + " KB…";
+  const url = URL.createObjectURL(file);
   try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function prepareUpload(file){
+  let img;
+  try { img = await decodeImage(file); }
+  catch (e) { throw new Error("This browser can't open that image"); }
+  const w = img.width, h = img.height;
+  // Already small enough in a format the device reads: send the bytes as-is,
+  // so a pixel-art PNG arrives untouched.
+  if (/^image\/(jpeg|png)$/.test(file.type) && w <= SRC_MAX_SIDE &&
+      h <= SRC_MAX_SIDE && file.size <= UPLOAD_MAX_BYTES) {
+    return file;
+  }
+  const k = Math.min(1, SRC_MAX_SIDE / Math.max(w, h));
+  const cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+  const c = document.createElement("canvas");
+  c.width = cw; c.height = ch;
+  const g = c.getContext("2d");
+  g.fillStyle = "#000";  // transparency becomes black, as on the wall
+  g.fillRect(0, 0, cw, ch);
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(img, 0, 0, cw, ch);
+  if (img.close) img.close();
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.92));
+  if (!blob) throw new Error("Couldn't re-encode the image");
+  return blob;
+}
+
+async function upload(file){
+  if (file.type && !file.type.startsWith("image/")) {
+    toast("Not an image", "err"); return;
+  }
+  drop.textContent = "Preparing…";
+  try {
+    const body = await prepareUpload(file);
+    drop.textContent = "Uploading " + (body.size/1024).toFixed(0) + " KB…";
     // The raw file is the body; the device sniffs the format from its magic
     // bytes, so no multipart envelope is needed.
     const res = await api("/api/art", {
-      method:"POST", headers:{"Content-Type":"application/octet-stream"}, body:file
+      method:"POST", headers:{"Content-Type":"application/octet-stream"}, body
     });
     toast(res.message || "Displayed", res.message ? "err" : "ok");
     await refresh();
@@ -528,6 +601,7 @@ $("savenet").addEventListener("click", async () => {
     await api("/api/settings", {method:"POST",
       headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
     $("psk").value = "";
+    editing.delete("host"); editing.delete("ssid");
     toast("Saved — reconnecting", "ok");
   } catch (e) { toast(e.message, "err"); }
 });
